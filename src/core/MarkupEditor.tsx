@@ -196,6 +196,24 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const observer = new ResizeObserver(size); observer.observe(el); return () => observer.disconnect();
   }, [pop]);
   useLayoutEffect(() => { if (scrollGoal.current) stage.current?.scrollTo?.(scrollGoal.current); }, [pad, stageSize]);
+  const view = useRef({ displayScale: 1, fitScale: 1 });
+  // Ctrl + mouse wheel over the workspace zooms the canvas (not the page), keeping the point under the cursor in place
+  useEffect(() => {
+    const el = stage.current; if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const { displayScale: cur, fitScale: fs } = view.current, c = cv.current; if (!c) return;
+      const z = Math.min(4, Math.max(0.25, (cur * (e.deltaY < 0 ? 1.1 : 1 / 1.1)) / fs)), next = fs * z;
+      const r = c.getBoundingClientRect(), px = (e.clientX - r.left) / cur, py = (e.clientY - r.top) / cur;
+      const goal = { left: Math.max(0, el.scrollLeft + px * (next - cur)), top: Math.max(0, el.scrollTop + py * (next - cur)) };
+      scrollGoal.current = goal;
+      setCanvasScale(null); setZoom(z);
+      (pop?.win ?? window).requestAnimationFrame(() => el.scrollTo?.(goal));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [pop]);
   useEffect(() => {   // the popup goes when the editor unmounts or the page unloads
     if (!pop) return;
     const shut = () => pop.win.close();
@@ -435,6 +453,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const canvasW = (base?.naturalWidth || 900) + pad.l + pad.r, canvasH = (base?.naturalHeight || 600) + pad.t + pad.b;
   const fitScale = Math.min(1, Math.max(1, stageSize.w - 144) / canvasW, Math.max(1, stageSize.h - 144) / canvasH);
   const displayScale = canvasScale ?? fitScale * (zoom || 1);
+  view.current = { displayScale, fitScale };
   const textBackground = items[sel]?.t === "text" ? items[sel].background ?? (items[sel].tip ? items[sel].color : "none") : background;
   const ed = <div className="srv-ed" data-testid="srv-editor">
     <div className="srv-bar" role="toolbar" aria-label="Markup tools">
