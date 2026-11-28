@@ -212,7 +212,8 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const rects = itemsRef.current.map(it => { const b = box(it, g), m = it.t === "text" ? it.h * 0.5 : lw * 6;
       return { x: Math.min(b.x - m, it.tip?.[0] ?? Infinity), y: Math.min(b.y - m, it.tip?.[1] ?? Infinity), r: Math.max(b.x + b.w + m, it.tip?.[0] ?? -Infinity), b: Math.max(b.y + b.h + m, it.tip?.[1] ?? -Infinity) }; });
     if (fit === "picture" || !rects.length) rects.push({ x: p.l - room.l, y: p.t - room.t, r: p.l + Wb + room.r, b: p.t + Hb + room.b });   // an empty blank page stays the whole page
-    const minX = Math.min(...rects.map(q => q.x)), minY = Math.min(...rects.map(q => q.y)), maxX = Math.max(...rects.map(q => q.r)), maxY = Math.max(...rects.map(q => q.b));
+    let minX = Math.min(...rects.map(q => q.x)), minY = Math.min(...rects.map(q => q.y)), maxX = Math.max(...rects.map(q => q.r)), maxY = Math.max(...rects.map(q => q.b));
+    if (fit === "marks" && itemsRef.current.length) { minX -= room.l; minY -= room.t; maxX += room.r; maxY += room.b; }   // a blank page: + space stays around the marks
     const next = { l: Math.ceil(p.l - minX), t: Math.ceil(p.t - minY), r: Math.ceil(maxX - p.l - Wb), b: Math.ceil(maxY - p.t - Hb) };
     if (next.l === p.l && next.t === p.t && next.r === p.r && next.b === p.b) return;
     const scale = c ? c.getBoundingClientRect().width / c.width || 1 : 1;
@@ -307,7 +308,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const ta = taRef.current;
     const w = (ta?.offsetWidth || tx.w) * k;   // the box's (possibly resized) width = the label's wrap width
     if (tx.i >= 0) setItems(list => (v ? list.map((it, n) => (n === tx.i ? { ...it, text: v, w } : it)) : list.filter((_, n) => n !== tx.i)));
-    else if (v) { setItems(list => [...list, { t: "text", x: tx.x, y: tx.y, w, h: th, color, background, text: v, ...(tx.tip ? { tip: tx.tip } : {}) }]); setSel(items.length); }
+    else if (v) { setItems(list => [...list, { t: "text", x: tx.x, y: tx.y, w, h: th, color, background, text: v, ...(tx.tip ? { tip: tx.tip } : {}) }]); setSel(items.length); setTool("select"); }   // a new mark lands selected under Select: ready to move / resize
     setTx(null);
   };
   const down = (e: React.PointerEvent) => {
@@ -369,6 +370,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   /** Pointer up: a shape that was only clicked (no drag) becomes the default size (3% of the picture's width) centred on the click. */
   const up = () => {
     const d = drag.current; drag.current = null; projection.current = null; setFitTick(n => n + 1);
+    if (d?.mode === "new") { setSel(d.i); setTool("select"); }   // a new mark lands selected under Select: ready to move / resize
     if ((d?.mode !== "new" && d?.mode !== "size") || items[d.i]?.t !== "shape") return;
     const s = Math.max(16, Math.round((base?.naturalWidth || 900) * 0.03));
     // a shape dragged up / left has negative w / h: store its box normalized, so the resize handle (bottom right) is always on the corner it shows
@@ -447,11 +449,11 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>
       <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span>
     </div>
-    {fit !== "marks" && <div className="srv-space" role="group" aria-label="Add white space around the figure">
+    <div className="srv-space" role="group" aria-label="Add white space around the figure">
       <span className="sub2">Room for comments, + space:</span>
       {SIDES.map(([s, name]) => <Btn key={s} size="sm" variant="ghost" icon="plus" data-testid={`srv-space-${s}`} onClick={() => grow(s)}>{name}</Btn>)}
       {padded && <Btn size="sm" variant="ghost" onClick={() => { if (pad.l || pad.t) storeItems(v => shiftAll(itemsAtPad(v, pad), -pad.l, -pad.t), true); scrollGoal.current = null; setPad(NOPAD); setRoom(NOPAD); setCanvasScale(null); }}>Remove space</Btn>}
-    </div>}
+    </div>
     <div className="srv-stage" ref={stage} aria-label="Markup canvas and surrounding workspace" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={dbl}
       onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addImage(e.dataTransfer.files[0]); }}
       tabIndex={0} onKeyDown={e => { if (!tx && (e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); del(); } }}>
