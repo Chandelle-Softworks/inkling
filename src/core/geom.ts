@@ -17,3 +17,19 @@ export function wrapLines(g: { measureText(t: string): { width: number } }, text
     out.push(cur); return out;
   });
 }
+
+/** The content box of a picture with plain edges: rows / columns from the outside in are blank while 98% of their pixels sit within 40 (per channel)
+ *  of the top-left corner's color, so a snip's white page and a thin light frame line go, real content stays. null when nothing would be trimmed. */
+export function contentBox(px: ArrayLike<number>, w: number, h: number): { x: number; y: number; w: number; h: number } | null {
+  const bg = [px[0], px[1], px[2]];
+  const near = (i: number) => Math.abs(px[i] - bg[0]) <= 40 && Math.abs(px[i + 1] - bg[1]) <= 40 && Math.abs(px[i + 2] - bg[2]) <= 40;
+  const rowBlank = (y: number, x0: number, x1: number) => { let n = 0; for (let x = x0; x < x1; x++) if (!near((y * w + x) * 4)) n++; return n <= (x1 - x0) * 0.02; };
+  const colBlank = (x: number, y0: number, y1: number) => { let n = 0; for (let y = y0; y < y1; y++) if (!near((y * w + x) * 4)) n++; return n <= (y1 - y0) * 0.02; };
+  let t = 0, b = h, l = 0, r = w;
+  while (t < b - 1 && rowBlank(t, 0, w)) t++;
+  while (b - 1 > t && rowBlank(b - 1, 0, w)) b--;
+  while (l < r - 1 && colBlank(l, t, b)) l++;
+  while (r - 1 > l && colBlank(r - 1, t, b)) r--;
+  if (b - t <= 1 || r - l <= 1) return null;   // all blank: keep the picture as it is
+  return t || l || r < w || b < h ? { x: l, y: t, w: r - l, h: b - t } : null;
+}

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MarkupEditor, NOPAD, flattenMarkup } from "./MarkupEditor";
 import { Btn, PickerInput, canvasBlob, copyPicture } from "../ui";
 import type { Item, Pad } from "./types";
+import { contentBox } from "./geom";
 
 interface Doc { img: string; blank: boolean; now: Item[]; past: Item[][]; fut: Item[][]; pad: Pad }
 
@@ -16,6 +17,19 @@ export function blankPage(w = 1600, h = 1000): string {
 }
 const fresh = (img: string, blank: boolean): Doc => ({ img, blank, now: [], past: [], fut: [], pad: NOPAD });
 const readFile = (f: Blob) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(r.error); r.readAsDataURL(f); });
+/** A picture opened, pasted or dropped, with its plain (white / solid) edges cut off: the snip's page around the content goes. */
+const readPicture = async (f: Blob): Promise<string> => {
+  const url = await readFile(f);
+  const im = new Image(); im.src = url;
+  try { await im.decode(); } catch { return url; }   // not a picture the browser can read (or no decode(): tests): open it untrimmed
+  const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  const g = c.getContext("2d", { willReadFrequently: true }); if (!g) return url;
+  g.drawImage(im, 0, 0);
+  const box = contentBox(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height); if (!box) return url;
+  const out = document.createElement("canvas"); out.width = box.w; out.height = box.h;
+  out.getContext("2d")?.drawImage(c, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+  return out.toDataURL("image/png");
+};
 
 /** The picture on the clipboard, or null (nothing there, no permission, window not focused). */
 async function clipboardImage(): Promise<Blob | null> {
@@ -37,7 +51,7 @@ export function MarkupApp() {
   const setBorder = (on: boolean) => { setBorderState(on); try { localStorage.setItem("markup.border", on ? "1" : "0"); } catch { /* storage off: this tab only */ } };
   const docRef = useRef(doc); docRef.current = doc;
   const untouched = (d: Doc) => d.blank && !d.now.length && !d.past.length;
-  const usePicture = useCallback(async (b: Blob, why: string) => { setDoc(fresh(await readFile(b), false)); setMsg(why); }, []);
+  const usePicture = useCallback(async (b: Blob, why: string) => { setDoc(fresh(await readPicture(b), false)); setMsg(why); }, []);
 
   // On launch: the clipboard's picture, ONE try once the window has focus, and only when clipboard reading is already allowed.
   // Never prompts on its own: Edge's permission prompt takes focus and gives it back, which fired `focus` again and asked
@@ -59,7 +73,7 @@ export function MarkupApp() {
   // Windows "Open with" > Markup (the installed app's manifest file_handlers): Edge hands the file over through launchQueue; it becomes the page.
   useEffect(() => {
     const lq = (window as unknown as { launchQueue?: { setConsumer: (f: (p: { files?: { getFile: () => Promise<File> }[] }) => void) => void } }).launchQueue;
-    lq?.setConsumer(async p => { const h = p.files?.[0]; if (!h) return; const f = await h.getFile(); setDoc(fresh(await readFile(f), false)); setMsg(`Opened ${f.name}`); });
+    lq?.setConsumer(async p => { const h = p.files?.[0]; if (!h) return; const f = await h.getFile(); setDoc(fresh(await readPicture(f), false)); setMsg(`Opened ${f.name}`); });
   }, []);
 
   // Ctrl+V on a blank page = that picture becomes the page. Capture phase, so the editor's own paste (adds a layer) doesn't also run.
@@ -107,7 +121,7 @@ export function MarkupApp() {
     <div className="mka-top">
       <h1>Markup</h1>
       <Btn size="sm" variant="ghost" icon="plus" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}>New</Btn>
-      <label className="btn btn-sm btn-ghost mka-open"><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readFile(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
+      <label className="btn btn-sm btn-ghost mka-open"><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readPicture(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
       <Btn size="sm" variant="ghost" icon="files" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
       <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
       <Btn size="sm" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
