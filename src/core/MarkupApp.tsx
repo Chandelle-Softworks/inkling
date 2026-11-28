@@ -20,8 +20,8 @@ const readFile = (f: Blob) => new Promise<string>((ok, bad) => { const r = new F
 /** A picture opened, pasted or dropped, with its plain (white / solid) edges cut off: the snip's page around the content goes. */
 const readPicture = async (f: Blob): Promise<string> => {
   const url = await readFile(f);
-  const im = await new Promise<HTMLImageElement | null>(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url; });
-  if (!im) return url;
+  const im = new Image(); im.src = url;
+  try { await im.decode(); } catch { return url; }   // not a picture the browser can read (or no decode(): tests): open it untrimmed
   const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
   const g = c.getContext("2d", { willReadFrequently: true }); if (!g) return url;
   g.drawImage(im, 0, 0);
