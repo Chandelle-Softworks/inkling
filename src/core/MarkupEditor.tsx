@@ -337,7 +337,8 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     }
     if (tool === "select") {
       (e.target as Element).setPointerCapture?.(e.pointerId);
-      if (sel >= 0) { const b = box(items[sel], g2()); if (Math.abs(x - (b.x + b.w)) < lw * 4 && Math.abs(y - (b.y + b.h)) < lw * 4) { drag.current = { mode: "size", x, y, i: sel }; setItems(v => v); return; } }
+      if (sel >= 0) { const b = box(items[sel], g2()), r = Math.min(lw * 4, Math.max(Math.abs(b.w), Math.abs(b.h)) / 4);   // small marks: a small handle, so dragging the middle still moves it
+        if (Math.abs(x - (b.x + b.w)) < r && Math.abs(y - (b.y + b.h)) < r) { drag.current = { mode: "size", x, y, i: sel }; setItems(v => v); return; } }
       const i = hit(x, y);
       setSel(i); if (i >= 0) { drag.current = { mode: "move", x, y, i }; setItems(v => v); } return;
     }

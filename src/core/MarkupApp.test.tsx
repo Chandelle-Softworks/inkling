@@ -18,8 +18,8 @@ describe("MarkupApp", () => {
     expect(screen.getByTestId("srv-undo")).toBeTruthy();
     expect(screen.getByTestId("srv-redo")).toBeTruthy();
     expect(screen.getByLabelText(/^Eraser/)).toBeTruthy();
-    // the app crops to its content on its own: no + space bar
-    for (const s of ["t", "r", "b", "l"]) expect(screen.queryByTestId(`srv-space-${s}`)).toBeNull();
+    // + space shows on a blank page too (kept through the auto-crop)
+    for (const s of ["t", "r", "b", "l"]) expect(screen.getByTestId(`srv-space-${s}`)).toBeTruthy();
     expect(screen.getByText("Add image")).toBeTruthy();
     expect(screen.getByTestId("mka-copy")).toBeTruthy();
     expect(screen.getByTestId("mka-save")).toBeTruthy();
