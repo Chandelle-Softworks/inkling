@@ -283,10 +283,10 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const g2 = () => { const g = cv.current?.getContext("2d") ?? null; if (g) g.font = `bold ${th}px Roboto, sans-serif`; return g; };
   const hit = (x: number, y: number) => { const g = g2(); return items.map((it, k) => [box(it, g), k] as const).reverse().find(([b]) => x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6)?.[1] ?? -1; };
   /** The eraser's target under the point: strokes (pen, arrow, box outline) by distance to the line, everything else by its box. */
-  const eraseHit = (x: number, y: number) => {
+  const eraseHit = (x: number, y: number, only: (it: Item, k: number) => boolean = () => true) => {
     const g = g2(), tol = lw * 3;
     for (let k = items.length - 1; k >= 0; k--) {
-      const it = items[k];
+      const it = items[k]; if (!only(it, k)) continue;
       if (it.t === "pen" && it.pts?.length) { const p = it.pts; if (p.some((q, n) => segDist(x, y, q[0], q[1], (p[n + 1] ?? q)[0], (p[n + 1] ?? q)[1]) < tol)) return k; continue; }
       if (it.t === "arrow") { if (segDist(x, y, it.x, it.y, it.x + it.w, it.y + it.h) < tol) return k; continue; }
       if (it.t === "box") { const [a, b, c2, d] = [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]];
@@ -295,6 +295,11 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     }
     return -1;
   };
+  /** What a placed mark is, in tool terms (a text with an arrow is a label, a check / X shape a sticker). */
+  const kindOf = (it: Item): Tool => it.t === "shape" ? (STICKERS.some(s => s.k === it.shape) ? "sticker" : "shape") : it.t === "text" ? (it.tip ? "label" : "text") : it.t === "img" ? "select" : it.t;
+  /** A drawing tool over a placed mark of its own kind doesn't place another one (double-click edits it); Shift places anyway. */
+  const sameKindAt = (x: number, y: number) => eraseHit(x, y, it => kindOf(it) === tool);
+  const made = useRef<{ i: number; t: number }[]>([]);   // marks placed by recent clicks: a double-click takes them back
   /** Open the inline text box right under the pointer (i = the label being re-edited, -1 = a new one). */
   const openText = (e: { clientX: number; clientY: number }, x: number, y: number, i = -1, tip?: [number, number]) => {
     const st = stage.current!, s = st.getBoundingClientRect(), it = i >= 0 ? items[i] : null;
@@ -308,7 +313,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const ta = taRef.current;
     const w = (ta?.offsetWidth || tx.w) * k;   // the box's (possibly resized) width = the label's wrap width
     if (tx.i >= 0) setItems(list => (v ? list.map((it, n) => (n === tx.i ? { ...it, text: v, w } : it)) : list.filter((_, n) => n !== tx.i)));
-    else if (v) { setItems(list => [...list, { t: "text", x: tx.x, y: tx.y, w, h: th, color, background, text: v, ...(tx.tip ? { tip: tx.tip } : {}) }]); setSel(items.length); setTool("select"); }   // a new mark lands selected under Select: ready to move / resize
+    else if (v) { setItems(list => [...list, { t: "text", x: tx.x, y: tx.y, w, h: th, color, background, text: v, ...(tx.tip ? { tip: tx.tip } : {}) }]); setSel(items.length); }
     setTx(null);
   };
   const down = (e: React.PointerEvent) => {
@@ -342,6 +347,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       const i = hit(x, y);
       setSel(i); if (i >= 0) { drag.current = { mode: "move", x, y, i }; setItems(v => v); } return;
     }
+    if (!e.shiftKey && sameKindAt(x, y) >= 0) { projection.current = null; return; }
     if (tool === "text") { e.preventDefault(); projection.current = null; openText(e, x, y); return; }
     (e.target as Element).setPointerCapture?.(e.pointerId);
     // Re-save the current white space with every new mark so drawing in it cannot reset the padding.
@@ -349,9 +355,12 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     setItems(v => [...v, tool === "sticker" ? { t: "shape", shape: sticker, x, y, w: 0, h: 0, color, ...(initials.trim() ? { text: initials.trim() } : {}) }
       : tool === "shape" ? { t: "shape", shape, x, y, w: 0, h: 0, color } : { t: tool, x, y, w: 0, h: 0, color, pts: tool === "pen" ? [[x, y]] : undefined }]);
     drag.current = { mode: "new", x, y, i: items.length };
+    made.current = [...made.current.filter(m => Date.now() - m.t < 600), { i: items.length, t: Date.now() }];
   };
   const move = (e: React.PointerEvent) => {
-    const d = drag.current; if (!d) return; const [x, y] = at(e);
+    const d = drag.current;
+    if (!d) { const c = cv.current; if (c && tool !== "select" && tool !== "erase" && tool !== "label") { const [hx, hy] = at(e); c.style.cursor = !e.shiftKey && sameKindAt(hx, hy) >= 0 ? "not-allowed" : ""; } return; }
+    const [x, y] = at(e);
     if (d.mode === "erase") { const i = eraseHit(x, y); if (i >= 0) setItems(v => v.filter((_, k) => k !== i), true); return; }
     setItems(v => v.map((it, k) => {
       if (k !== d.i) return it;
@@ -371,7 +380,6 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   /** Pointer up: a shape that was only clicked (no drag) becomes the default size (3% of the picture's width) centred on the click. */
   const up = () => {
     const d = drag.current; drag.current = null; projection.current = null; setFitTick(n => n + 1);
-    if (d?.mode === "new") { setSel(d.i); setTool("select"); }   // a new mark lands selected under Select: ready to move / resize
     if ((d?.mode !== "new" && d?.mode !== "size") || items[d.i]?.t !== "shape") return;
     const s = Math.max(16, Math.round((base?.naturalWidth || 900) * 0.03));
     // a shape dragged up / left has negative w / h: store its box normalized, so the resize handle (bottom right) is always on the corner it shows
@@ -381,7 +389,15 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       return it.w < 0 || it.h < 0 ? { ...it, x: Math.min(it.x, it.x + it.w), y: Math.min(it.y, it.y + it.h), w: Math.abs(it.w), h: Math.abs(it.h) } : it;
     }), true);
   };
-  const dbl = (e: React.MouseEvent) => { const [x, y] = at(e); const i = hit(x, y); if (i >= 0 && items[i].t === "text") openText(e, x, y, i); };
+  /** Double-click edits any mark: a text / label opens its text, anything else is selected under Select (move, resize).
+   *  Marks the two clicks just placed (a different tool over it) are taken back first. */
+  const dbl = (e: React.MouseEvent) => {
+    const [x, y] = at(e), recent = made.current.filter(m => Date.now() - m.t < 600).map(m => m.i); made.current = [];
+    const j = eraseHit(x, y, (_, k) => !recent.includes(k)); if (j < 0) return;
+    if (recent.length) setItems(v => v.filter((_, k) => !recent.includes(k)));
+    const i = j - recent.filter(k => k < j).length;
+    if (items[j].t === "text") openText(e, x, y, i); else { setSel(i); setTool("select"); }
+  };
   const del = () => { if (sel >= 0) { setItems(v => v.filter((_, k) => k !== sel)); setSel(-1); } };
   /** White space on one side; markup moves with the picture when the space goes on the left / top. */
   const grow = (side: keyof Pad) => {
