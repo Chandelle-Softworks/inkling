@@ -1,0 +1,117 @@
+// Standalone markup app (Josiah 2026-11-22): the ONE markup editor (markup/core/MarkupEditor.tsx, unchanged) over any image. Opens with the
+// picture on the clipboard (or a blank white page), Ctrl+V on a blank page makes the pasted picture the page (later pastes land as layers,
+// the editor's own behavior), Open image replaces the page, Copy / Save PNG get the result out. State lives only in this tab.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MarkupEditor, NOPAD, flattenMarkup } from "./MarkupEditor";
+import { Btn, PickerInput, canvasBlob, copyPicture } from "../ui";
+import type { Item, Pad } from "./types";
+
+interface Doc { img: string; blank: boolean; now: Item[]; past: Item[][]; fut: Item[][]; pad: Pad }
+
+/** A white page for a blank start (the editor draws on a picture). */
+export function blankPage(w = 1600, h = 1000): string {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); if (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); }
+  return c.toDataURL("image/png");
+}
+const fresh = (img: string, blank: boolean): Doc => ({ img, blank, now: [], past: [], fut: [], pad: NOPAD });
+const readFile = (f: Blob) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(r.error); r.readAsDataURL(f); });
+
+/** The picture on the clipboard, or null (nothing there, no permission, window not focused). */
+async function clipboardImage(): Promise<Blob | null> {
+  try {
+    for (const it of await navigator.clipboard.read()) { const t = it.types.find(x => x.startsWith("image/")); if (t) return await it.getType(t); }
+  } catch { /* not allowed / not focused: Ctrl+V still works */ }
+  return null;
+}
+
+/** Clipboard reading already granted (so a read won't open Edge's permission prompt). */
+async function clipAllowed(): Promise<boolean> {
+  try { return (await navigator.permissions?.query({ name: "clipboard-read" as PermissionName }))?.state === "granted"; } catch { return false; }
+}
+
+export function MarkupApp() {
+  const [doc, setDoc] = useState<Doc>(() => fresh(blankPage(), true));
+  const [msg, setMsg] = useState("");
+  const docRef = useRef(doc); docRef.current = doc;
+  const untouched = (d: Doc) => d.blank && !d.now.length && !d.past.length;
+  const usePicture = useCallback(async (b: Blob, why: string) => { setDoc(fresh(await readFile(b), false)); setMsg(why); }, []);
+
+  // On launch: the clipboard's picture, ONE try once the window has focus, and only when clipboard reading is already allowed.
+  // Never prompts on its own: Edge's permission prompt takes focus and gives it back, which fired `focus` again and asked
+  // again, forever (the offline file:// page can't keep the permission). "From clipboard" and Ctrl+V still work.
+  useEffect(() => {
+    let done = false;
+    const tryClip = async () => {
+      if (done || !untouched(docRef.current) || !document.hasFocus()) return;
+      done = true;
+      if (!(await clipAllowed())) return;
+      const b = await clipboardImage();
+      if (b && untouched(docRef.current)) usePicture(b, "Opened the picture on the clipboard");
+    };
+    tryClip();
+    window.addEventListener("focus", tryClip);
+    return () => window.removeEventListener("focus", tryClip);
+  }, [usePicture]);
+
+  // Windows "Open with" > Markup (the installed app's manifest file_handlers): Edge hands the file over through launchQueue; it becomes the page.
+  useEffect(() => {
+    const lq = (window as unknown as { launchQueue?: { setConsumer: (f: (p: { files?: { getFile: () => Promise<File> }[] }) => void) => void } }).launchQueue;
+    lq?.setConsumer(async p => { const h = p.files?.[0]; if (!h) return; const f = await h.getFile(); setDoc(fresh(await readFile(f), false)); setMsg(`Opened ${f.name}`); });
+  }, []);
+
+  // Ctrl+V on a blank page = that picture becomes the page. Capture phase, so the editor's own paste (adds a layer) doesn't also run.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (!untouched(docRef.current) || /INPUT|TEXTAREA/.test((e.target as HTMLElement)?.tagName || "")) return;
+      const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith("image/"));
+      if (!f) return;
+      e.preventDefault(); e.stopImmediatePropagation(); usePicture(f, "Pasted");
+    };
+    window.addEventListener("paste", onPaste, true);
+    return () => window.removeEventListener("paste", onPaste, true);
+  }, [usePicture]);
+
+  // same undo / redo stacks as the Table 2 card (keep = a drag step, false = undo)
+  const setItems = useCallback((f: (x: Item[]) => Item[], keep?: boolean) => setDoc(o => {
+    if (keep === false) return o.past.length ? { ...o, now: o.past[o.past.length - 1], past: o.past.slice(0, -1), fut: [o.now, ...o.fut] } : o;
+    const now = f(o.now);
+    return keep ? { ...o, now } : { ...o, now, past: [...o.past, o.now], fut: [] };
+  }), []);
+  const onUndo = useCallback(() => setItems(x => x, false), [setItems]);
+  const onRedo = useCallback(() => setDoc(o => (o.fut.length ? { ...o, now: o.fut[0], past: [...o.past, o.now], fut: o.fut.slice(1) } : o)), []);
+
+  const flat = () => flattenMarkup(doc.img, doc.now, doc.pad);
+  const copy = async () => { const e = await copyPicture(await flat()); setMsg(e || "Copied to the clipboard"); };
+  const save = async () => {
+    const url = URL.createObjectURL(await canvasBlob(await flat()));
+    const a = document.createElement("a"); a.href = url; a.download = `markup-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.png`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000); setMsg("Saved a PNG to Downloads");
+  };
+  // Edge refuses clipboard reads outright for the offline file (file://, no prompt, policy or not): say Ctrl+V, which always works.
+  const fromClipboard = async () => {
+    let items: ClipboardItems;
+    try { items = await navigator.clipboard.read(); } catch { setMsg("This browser won't let the page read the clipboard: press Ctrl+V to paste the picture"); return; }
+    for (const it of items) { const t = it.types.find(x => x.startsWith("image/")); if (t) { usePicture(await it.getType(t), "Opened the picture on the clipboard"); return; } }
+    setMsg("No picture on the clipboard");
+  };
+  const startOver = (img: string, blank: boolean, why: string) => {
+    if (doc.now.length && !window.confirm("Start over? Your markup on this picture goes away.")) return;
+    setDoc(fresh(img, blank)); setMsg(why);
+  };
+
+  return <div className="mka" data-testid="markup-app">
+    <div className="mka-top">
+      <h1>Markup</h1>
+      <Btn size="sm" variant="ghost" icon="plus" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}>New</Btn>
+      <label className="btn btn-sm btn-ghost mka-open"><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readFile(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
+      <Btn size="sm" variant="ghost" icon="files" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
+      <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
+      <Btn size="sm" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
+      <span className="mka-msg" role="status">{msg}</span>
+    </div>
+    <div className="mka-ed">
+      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active onCopy={copy} textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} />
+    </div>
+  </div>;
+}

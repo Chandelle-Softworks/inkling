@@ -1,0 +1,18 @@
+/* Tokens + buttons for the standalone app (the Compendium supplies its own). Light and dark follow the system. */
+:root { color-scheme: light dark; --accent: #1f4f9e; --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent); --ink: #1c2430; --muted: #5b6575;
+  --line: #d8dee8; --panel: #fff; --panel2: #f3f5f9; --card: #fff; --bg: #f4f6f9; --btn-h: 34px; --btn-h-sm: 28px;
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); font: 14px/1.4 Roboto, system-ui, sans-serif; color: var(--ink); }
+@media (prefers-color-scheme: dark) { :root { --accent: #7aa7f0; --ink: #e6ebf2; --muted: #9aa5b5; --line: #3a4352; --panel: #1d232c; --panel2: #262d38; --card: #1d232c; --bg: #14181e; } }
+.sub2 { font-size: 12.5px; color: var(--muted); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: var(--btn-h); padding: 6px 13px; font: inherit; font-weight: 500;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-sm { min-height: var(--btn-h-sm); padding: 4px 9px; font-size: 12.5px; gap: 5px; }
+.btn-icon { width: var(--btn-h); height: var(--btn-h); padding: 0; }
+.btn-icon.btn-sm { width: var(--btn-h-sm); height: var(--btn-h-sm); }
+.btn .ico { font-size: 15px; line-height: 1; }
+.btn-secondary:hover:not(:disabled), .btn-secondary[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--accent); }
+.btn-ghost:hover:not(:disabled), .btn-ghost[aria-pressed="true"] { background: var(--accent-soft); }

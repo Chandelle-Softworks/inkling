@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Markup app icon: a picture card (snowy peak + sun) with a red markup arrow and a pencil, on Compendium blue -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4e8cf9"/><stop offset="1" stop-color="#1f4f9e"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9ecff"/><stop offset="1" stop-color="#f4f9ff"/></linearGradient>
+    <clipPath id="photo"><rect x="104" y="118" width="268" height="200" rx="14"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g transform="rotate(-6 256 256)">
+    <rect x="92" y="106" width="292" height="248" rx="24" fill="#fff"/>
+    <g clip-path="url(#photo)">
+      <rect x="104" y="118" width="268" height="200" fill="url(#sky)"/>
+      <circle cx="320" cy="168" r="24" fill="#f2a900"/>
+      <path d="M96 318 L196 192 L252 262 L292 220 L380 318 Z" fill="#6f8fb8"/>
+      <path d="M196 192 L226 230 L212 226 L200 240 L186 224 L170 226 Z" fill="#fff"/>
+      <path d="M292 220 L314 245 L302 243 L292 252 L282 242 L274 243 Z" fill="#fff"/>
+      <rect x="96" y="298" width="290" height="24" fill="#2e9e44" opacity=".55"/>
+    </g>
+  </g>
+  <!-- red markup arrow pointing at the peak -->
+  <path d="M104 412 Q130 300 186 236" fill="none" stroke="#e5262b" stroke-width="22" stroke-linecap="round"/>
+  <path d="M168 214 L206 216 L196 254 Z" fill="#e5262b" stroke="#e5262b" stroke-width="10" stroke-linejoin="round"/>
+  <!-- pencil -->
+  <g transform="rotate(45 372 372)">
+    <rect x="344" y="236" width="56" height="168" rx="8" fill="#f2a900"/>
+    <rect x="344" y="236" width="56" height="34" rx="8" fill="#ff8a9a"/>
+    <rect x="344" y="262" width="56" height="14" fill="#c9ced6"/>
+    <path d="M344 404 L400 404 L372 456 Z" fill="#f7d9a8"/>
+    <path d="M362 438 L382 438 L372 456 Z" fill="#111"/>
+    <rect x="368" y="276" width="10" height="128" fill="#fff" opacity=".35"/>
+  </g>
+</svg>

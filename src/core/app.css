@@ -1,0 +1,11 @@
+/* Standalone markup app (MarkupApp.tsx): the editor fills the window. */
+body { margin: 0; background: var(--bg, #f4f6f9); }
+.mka { display: flex; flex-direction: column; height: 100vh; padding: 10px 14px; box-sizing: border-box; gap: 8px; }
+.mka-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.mka-top h1 { font-size: 1rem; margin: 0 8px 0 0; }
+.mka-msg { margin-left: auto; font-size: .85rem; color: var(--muted, #5b6575); }
+.mka-ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mka-ed .srv-ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mka-ed .srv-stage { flex: 1; height: auto; min-height: 0; max-height: none; }
+.mka-ed .srv-cv:not([style]) { max-height: calc(100vh - 150px); }   /* Fit = the window here (the site caps it at 46vh) */
+.mka-open { cursor: pointer; } .mka-open input { display: none; }

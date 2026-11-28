@@ -1,0 +1,484 @@
+// The ONE markup editor (Josiah 2026-11-14, Depth SPEC 2b: "ONE markup editor everywhere"): a canvas over a figure with select / move / resize, arrow,
+// box, pen, text, a label maker (Label: click what you point at and type; the label is see-through and carries its own arrow, dragging the label
+// leaves the arrow's tip on its spot, the round handle re-aims it), five color dots + any color, undo / redo, delete, zoom - / Fit / +, + space
+// (room for comments), image layers (add, paste, drop), Shapes (a click stamps a filled star / circle / triangle / square / diamond in the color, a drag sizes it) and,
+// where the host gives `onCopy`, copy this figure with its markup. Used by the depth review's per-sensor review (SensorReview.tsx) and the Table 2 card
+// (web/src/cards/DepthTable2.tsx). Markup state lives with the host (lib/sensorstore.ts). flattenMarkup() draws a figure + its markup to one canvas.
+// Open in its own window (Josiah 2026-11-22): the same live editor moves into a popup window (a React portal, so markup state stays with the host and
+// every edit lands in the page); closing the popup or Bring back puts it back. The standalone Markup app (already its own window) passes popOut={false}.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { plateExit, wrapLines } from "./geom";
+import type { Item, Pad, ShapeKind } from "./types";
+import { Btn, PickerInput } from "../ui";
+import "./editor.css";
+
+type Tool = "select" | "arrow" | "box" | "pen" | "text" | "label" | "shape" | "sticker" | "erase";
+/** Stickers: a stroked check / X stamp, with the person's initials beside it when they typed some. */
+export const STICKERS: { k: ShapeKind; label: string; glyph: string }[] = [{ k: "check", label: "Check", glyph: "✔" }, { k: "x", label: "X", glyph: "✘" },
+  { k: "no", label: "No", glyph: "🚫" }, { k: "question", label: "Question", glyph: "❓" }, { k: "chevron", label: "Chevron", glyph: "›" }];
+const isSticker = (k?: ShapeKind) => STICKERS.some(s => s.k === k);
+const INITIALS_KEY = "markup-initials";
+const readInitials = () => { try { return localStorage.getItem(INITIALS_KEY) || ""; } catch { return ""; } };
+/** Initials beside a sticker: bold, 45% of its height, bottom-aligned just right of it. */
+const initialsFont = (h: number) => `bold ${Math.max(10, Math.abs(h) * 0.45)}px Roboto, sans-serif`;
+export const SHAPES: { k: ShapeKind; label: string; glyph: string }[] = [
+  { k: "star", label: "Star", glyph: "★" }, { k: "circle", label: "Circle", glyph: "●" }, { k: "triangle", label: "Triangle", glyph: "▲" },
+  { k: "square", label: "Square", glyph: "■" }, { k: "diamond", label: "Diamond", glyph: "◆" }];
+/** A darker edge of a #rrggbb color (so a filled shape reads on any background); other color strings fall back to near-black. */
+export function darker(c: string, k = 0.45) {
+  const m = /^#([0-9a-f]{6})$/i.exec(c); if (!m) return "#1a1a1a";
+  const n = parseInt(m[1], 16);
+  return `#${[n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * (1 - k)).toString(16).padStart(2, "0")).join("")}`;
+}
+/** Trace a shape's outline inside the box x, y, w, h (negative w / h = dragged up / left). */
+function shapePath(g: CanvasRenderingContext2D, kind: ShapeKind, bx: number, by: number, bw: number, bh: number) {
+  const x = Math.min(bx, bx + bw), y = Math.min(by, by + bh), w = Math.abs(bw), h = Math.abs(bh), cx = x + w / 2, cy = y + h / 2;
+  g.beginPath();
+  if (kind === "circle") g.ellipse(cx, cy, w / 2, h / 2, 0, 0, Math.PI * 2);
+  else if (kind === "square") g.rect(x, y, w, h);
+  else if (kind === "triangle") { g.moveTo(cx, y); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath(); }
+  else if (kind === "diamond") { g.moveTo(cx, y); g.lineTo(x + w, cy); g.lineTo(cx, y + h); g.lineTo(x, cy); g.closePath(); }
+  else for (let i = 0; i < 10; i++) {   // the 5-point star: points on the box's ellipse, inner corners at 0.4
+    const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.4 : 1, px = cx + (w / 2) * r * Math.cos(a), py = cy + (h / 2) * r * Math.sin(a);
+    if (i) g.lineTo(px, py); else g.moveTo(px, py);
+    if (i === 9) g.closePath();
+  }
+}
+const DOTS = ["#e5262b", "#f2a900", "#2e9e44", "#2f5a96", "#111111"];
+
+export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items: Item[], sel: number, pad = { t: 0, l: 0 }, hide = -1) {
+  items = itemsAtPad(items, pad);
+  const g = c.getContext("2d"); if (!g) return;
+  g.clearRect(0, 0, c.width, c.height);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  if (base) g.drawImage(base, pad.l, pad.t);
+  const lw = Math.max(3, (base?.naturalWidth || c.width) / 300);
+  items.forEach((it, i) => {
+    if (i === hide) return;
+    g.strokeStyle = g.fillStyle = it.color; g.lineWidth = lw; g.lineCap = g.lineJoin = "round";
+    if (it.t === "img" && it.el) g.drawImage(it.el, it.x, it.y, it.w, it.h);
+    else if (it.t === "box") g.strokeRect(it.x, it.y, it.w, it.h);
+    else if (it.t === "shape" && isSticker(it.shape)) {
+      const x = Math.min(it.x, it.x + it.w), y = Math.min(it.y, it.y + it.h), w = Math.abs(it.w), h = Math.abs(it.h);
+      g.beginPath();
+      if (it.shape === "check") { g.moveTo(x + w * 0.12, y + h * 0.55); g.lineTo(x + w * 0.4, y + h * 0.82); g.lineTo(x + w * 0.88, y + h * 0.18); }
+      else if (it.shape === "no") { g.ellipse(x + w / 2, y + h / 2, w * 0.4, h * 0.4, 0, 0, Math.PI * 2); g.moveTo(x + w * 0.22, y + h * 0.22); g.lineTo(x + w * 0.78, y + h * 0.78); }
+      else if (it.shape === "chevron") {   // turned about its centre by `rot`
+        const cx = x + w / 2, cy = y + h / 2, c = Math.cos(it.rot || 0), s = Math.sin(it.rot || 0);
+        const P = (u: number, v: number): [number, number] => { const dx = (u - 0.5) * w, dy = (v - 0.5) * h; return [cx + dx * c - dy * s, cy + dx * s + dy * c]; };
+        g.moveTo(...P(0.3, 0.15)); g.lineTo(...P(0.72, 0.5)); g.lineTo(...P(0.3, 0.85));
+      }
+      else if (it.shape === "question") { g.save(); g.font = `bold ${h}px Roboto, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("?", x + w / 2, y + h * 0.54); g.restore(); }
+      else { g.moveTo(x + w * 0.18, y + h * 0.18); g.lineTo(x + w * 0.82, y + h * 0.82); g.moveTo(x + w * 0.82, y + h * 0.18); g.lineTo(x + w * 0.18, y + h * 0.82); }
+      g.lineWidth = Math.max(lw, w * 0.14); g.stroke();
+      if (it.text) { g.font = initialsFont(h); g.textBaseline = "bottom"; g.fillText(it.text, x + w * 1.02, y + h); }
+    }
+    else if (it.t === "shape") { shapePath(g, it.shape || "star", it.x, it.y, it.w, it.h); g.fill(); g.strokeStyle = darker(it.color); g.lineWidth = Math.max(1.5, lw * 0.5); g.stroke(); }
+    else if (it.t === "pen" && it.pts) { g.beginPath(); it.pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
+    else if (it.t === "arrow") {
+      const x2 = it.x + it.w, y2 = it.y + it.h, a = Math.atan2(it.h, it.w), hl = lw * 5;
+      g.beginPath(); g.moveTo(it.x, it.y); g.lineTo(x2, y2); g.stroke();
+      g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - hl * Math.cos(a - 0.45), y2 - hl * Math.sin(a - 0.45)); g.lineTo(x2 - hl * Math.cos(a + 0.45), y2 - hl * Math.sin(a + 0.45)); g.fill();
+    } else if (it.t === "text") {
+      g.font = font(it); g.textBaseline = "top";
+      const lines = wrapLines(g, it.text || "", textW(it));
+      const p = plate(it, g, lines);
+      const bg = it.background ?? (it.tip ? it.color : "none");
+      if (bg !== "none") {
+        g.save(); g.fillStyle = bg; g.globalAlpha = it.background ? 1 : 0.16; g.beginPath(); if (g.roundRect) g.roundRect(p.x, p.y, p.w, p.h, it.h * 0.35); else g.rect(p.x, p.y, p.w, p.h); g.fill();
+        g.globalAlpha = 0.55; g.lineWidth = lw / 2; g.stroke(); g.restore();
+      }
+      if (it.tip) {
+        const from = plateExit(p, it.tip);
+        if (from) { const [tx, ty] = it.tip, a = Math.atan2(ty - from[1], tx - from[0]), hl = lw * 5;
+          g.beginPath(); g.moveTo(from[0], from[1]); g.lineTo(tx, ty); g.stroke();
+          g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx - hl * Math.cos(a - 0.45), ty - hl * Math.sin(a - 0.45)); g.lineTo(tx - hl * Math.cos(a + 0.45), ty - hl * Math.sin(a + 0.45)); g.fill(); }
+      }
+      lines.forEach((ln, k) => g.fillText(ln, it.x, it.y + k * it.h * 1.25));
+    }
+    if (i === sel) { const b = box(it, g); g.save(); g.setLineDash([lw * 2, lw * 2]); g.strokeStyle = "#2f5a96"; g.lineWidth = lw / 2; g.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+      g.setLineDash([]); g.fillStyle = "#2f5a96"; g.fillRect(b.x + b.w - lw * 2, b.y + b.h - lw * 2, lw * 4, lw * 4);
+      if (it.tip) { g.beginPath(); g.arc(it.tip[0], it.tip[1], lw * 2.2, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill(); g.lineWidth = lw * 0.7; g.stroke(); }   // the handle that re-aims the arrow
+      const rh = rotHandle(it);
+      if (rh) { g.beginPath(); g.arc(rh[0], rh[1], lw * 2.2, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill(); g.lineWidth = lw * 0.7; g.stroke(); }   // the handle that turns a chevron
+      g.restore(); }
+  });
+}
+
+/** A chevron's turn handle: just past the point it aims at (null for anything else). */
+function rotHandle(it: Item): [number, number] | null {
+  if (it.t !== "shape" || it.shape !== "chevron") return null;
+  const w = Math.abs(it.w), cx = Math.min(it.x, it.x + it.w) + w / 2, cy = Math.min(it.y, it.y + it.h) + Math.abs(it.h) / 2, a = it.rot || 0, r = w * 0.75;
+  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+}
+/** Distance from a point to the segment a-b (the eraser's hit test for strokes). */
+function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
+  const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+const font = (it: Item) => `bold ${it.h}px Roboto, sans-serif`;
+/** A label's wrap width in canvas px (w; older labels without one wrap at 18 em). */
+const textW = (it: Item) => (it.w > 0 ? it.w : it.h * 18);
+/** The see-through plate behind a label that has its own arrow: the words' box plus a little padding. */
+function plate(it: Item, g: CanvasRenderingContext2D, lines: string[]) {
+  const w = Math.max(...lines.map(l => g.measureText(l).width), it.h), px = it.h * 0.45, py = it.h * 0.25;
+  return { x: it.x - px, y: it.y - py, w: w + 2 * px, h: lines.length * it.h * 1.25 + 2 * py - it.h * 0.25 };
+}
+/** Bounding box of an item (normalized, so a box or arrow drawn up / left still hit-tests). */
+function box(it: Item, g?: CanvasRenderingContext2D | null) {
+  if (it.t === "pen" && it.pts?.length) { const xs = it.pts.map(p => p[0]), ys = it.pts.map(p => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; }
+  if (it.t === "text") { if (g) g.font = font(it); const n = g ? wrapLines(g, it.text || "", textW(it)).length : (it.text || "").split("\n").length; return { x: it.x, y: it.y, w: textW(it), h: n * it.h * 1.25 }; }
+  if (it.t === "shape" && isSticker(it.shape) && it.text) {   // the initials beside it are part of the sticker (select / move / grow room)
+    const h = Math.abs(it.h); let tw = it.text.length * h * 0.32;
+    if (g) { g.save(); g.font = initialsFont(h); tw = g.measureText(it.text).width; g.restore(); }
+    return { x: Math.min(it.x, it.x + it.w), y: Math.min(it.y, it.y + it.h), w: Math.abs(it.w) * 1.02 + tw, h };
+  }
+  return { x: Math.min(it.x, it.x + it.w), y: Math.min(it.y, it.y + it.h), w: Math.abs(it.w), h: Math.abs(it.h) };
+}
+
+export const NOPAD: Pad = { t: 0, r: 0, b: 0, l: 0 };
+const SIDES: [keyof Pad, string][] = [["t", "Top"], ["r", "Right"], ["b", "Bottom"], ["l", "Left"]];
+/** Move items; a label's arrow tip stays where it is (dragging a label re-routes its arrow). */
+const shift = (v: Item[], dx: number, dy: number) => v.map(it => ({ ...it, x: it.x + dx, y: it.y + dy, pts: it.pts?.map(([px, py]) => [px + dx, py + dy] as [number, number]) }));
+/** Move everything with the picture (white space added on the left / top): arrow tips move too. */
+const shiftAll = (v: Item[], dx: number, dy: number) => shift(v, dx, dy).map(it => ({ ...it,
+  ...(it.canvasOrigin ? { canvasOrigin: [it.canvasOrigin[0] + dx, it.canvasOrigin[1] + dy] as [number, number] } : {}),
+  ...(it.tip ? { tip: [it.tip[0] + dx, it.tip[1] + dy] as [number, number] } : {}) }));
+
+/** History snapshots keep their own canvas origin: undo/redo after expansion stays aligned with the picture. */
+export const itemsAtPad = (items: Item[], pad: Pick<Pad, "l" | "t">): Item[] => items.map(it => {
+  const origin = it.canvasOrigin;
+  return origin ? shiftAll([it], pad.l - origin[0], pad.t - origin[1])[0] : { ...it, canvasOrigin: [pad.l, pad.t] };
+});
+
+export function MarkupEditor({ img, items: storedItems, setItems: storeItems, onRedo, onUndo, pad, setPad, active, onCopy, hint = true, textPx, popOut = true, textBg = "none", fit }: { img: string; items: Item[]; setItems: (f: (x: Item[]) => Item[], keep?: boolean) => void;
+  onRedo: () => void; onUndo: () => void; pad: Pad; setPad: (p: Pad) => void; active: boolean; onCopy?: () => void; hint?: boolean; textPx?: number; popOut?: boolean;
+  /** New text boxes' background: "none" (the site) or a color (the Markup app: white plate + border in the text color). */ textBg?: string;
+  /** The Markup app: the canvas always crops to its content, live (shrinks and grows): "marks" = only the marks (a blank page), "picture" = the picture
+   *  plus any marks outside it. Off on the site (+ space there instead). */ fit?: "marks" | "picture" }) {
+  const items = itemsAtPad(storedItems, pad);
+  const cv = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [base, setBase] = useState<HTMLImageElement | null>(null);
+  const [tool, setTool] = useState<Tool>("arrow");
+  const [color, setColor] = useState("#e5262b");
+  const [background, setBackground] = useState(textBg);
+  const [backgroundColor, setBackgroundColor] = useState(textBg !== "none" ? textBg : "#ffffff");
+  const [sticker, setSticker] = useState<ShapeKind>("check");
+  const [initials, setInitialsState] = useState(readInitials);
+  const setInitials = (v: string) => { setInitialsState(v); try { localStorage.setItem(INITIALS_KEY, v); } catch { /* storage off: this tab only */ } };
+  /** Pick a color: it becomes the drawing color, and a selected mark takes it too. */
+  const pickColor = (c: string) => { setColor(c); if (sel >= 0 && items[sel] && items[sel].t !== "img") setItems(v => v.map((it, i) => (i === sel ? { ...it, color: c } : it))); };
+  const [canvasScale, setCanvasScale] = useState<number | null>(null);
+  const [shape, setShape] = useState<ShapeKind>("star");
+  const [zoom, setZoom] = useState(0);   // 0 = fit
+  const [sel, setSel] = useState(-1);
+  const [tx, setTx] = useState<{ x: number; y: number; left: number; top: number; val: string; i: number; w: number; tip?: [number, number] } | null>(null);   // the inline text box
+  const drag = useRef<{ mode: "new" | "move" | "size" | "tip" | "rot" | "erase"; x: number; y: number; i: number } | null>(null);
+  const [fitTick, setFitTick] = useState(0);   // bumped on pointer up: a finished drag re-crops
+  const padRef = useRef(pad);
+  padRef.current = pad;
+  const itemsRef = useRef(items); itemsRef.current = items;
+  const projection = useRef<{ clientX: number; clientY: number; x: number; y: number; k: number } | null>(null);
+  const scrollGoal = useRef<{ left: number; top: number } | null>(null);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const [pop, setPop] = useState<{ win: Window; host: HTMLElement } | null>(null);   // the editor's own window, while it is popped out
+  const W = pop?.win ?? window;   // keys and paste are heard in whichever window holds the editor
+  const [stageSize, setStageSize] = useState({ w: 900, h: 480 });
+  useLayoutEffect(() => {
+    const el = stage.current; if (!el) return;
+    const size = () => setStageSize({ w: el.clientWidth, h: el.clientHeight });
+    size(); if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(size); observer.observe(el); return () => observer.disconnect();
+  }, [pop]);
+  useLayoutEffect(() => { if (scrollGoal.current) stage.current?.scrollTo?.(scrollGoal.current); }, [pad, stageSize]);
+  useEffect(() => {   // the popup goes when the editor unmounts or the page unloads
+    if (!pop) return;
+    const shut = () => pop.win.close();
+    window.addEventListener("pagehide", shut);
+    return () => { window.removeEventListener("pagehide", shut); pop.win.close(); };
+  }, [pop]);
+  useEffect(() => { const im = new Image(); im.onload = () => setBase(im); im.src = img; setSel(-1); setTx(null); setCanvasScale(null); projection.current = null; }, [img]);
+  useEffect(() => { const c = cv.current; if (c && base) { c.width = base.naturalWidth + pad.l + pad.r; c.height = base.naturalHeight + pad.t + pad.b; draw(c, base, items, tx ? -1 : sel, pad, tx?.i ?? -1); } }, [base, items, sel, pad, tx, pop]);   // pop: popping out / back mounts a NEW canvas (portal), redraw it
+  // Crop to content (fit): after every edit, undo / redo and finished drag, the white space around the content becomes exactly the margin it needs.
+  // The pad may go negative (crops into a blank page); marks stay anchored to the picture through their canvasOrigin.
+  useEffect(() => {
+    if (!fit || !base || drag.current || tx) return;
+    const c = cv.current, g = c?.getContext("2d") ?? null, p = padRef.current, Wb = base.naturalWidth, Hb = base.naturalHeight;
+    const rects = itemsRef.current.map(it => { const b = box(it, g), m = it.t === "text" ? it.h * 0.5 : lw * 6;
+      return { x: Math.min(b.x - m, it.tip?.[0] ?? Infinity), y: Math.min(b.y - m, it.tip?.[1] ?? Infinity), r: Math.max(b.x + b.w + m, it.tip?.[0] ?? -Infinity), b: Math.max(b.y + b.h + m, it.tip?.[1] ?? -Infinity) }; });
+    if (fit === "picture" || !rects.length) rects.push({ x: p.l, y: p.t, r: p.l + Wb, b: p.t + Hb });   // an empty blank page stays the whole page
+    const minX = Math.min(...rects.map(q => q.x)), minY = Math.min(...rects.map(q => q.y)), maxX = Math.max(...rects.map(q => q.r)), maxY = Math.max(...rects.map(q => q.b));
+    const next = { l: Math.ceil(p.l - minX), t: Math.ceil(p.t - minY), r: Math.ceil(maxX - p.l - Wb), b: Math.ceil(maxY - p.t - Hb) };
+    if (next.l === p.l && next.t === p.t && next.r === p.r && next.b === p.b) return;
+    const scale = c ? c.getBoundingClientRect().width / c.width || 1 : 1;
+    setCanvasScale(s => s ?? scale);   // keep the zoom: the page crops around the marks, they don't jump in size
+    const goal = scrollGoal.current ?? { left: stage.current?.scrollLeft || 0, top: stage.current?.scrollTop || 0 };
+    scrollGoal.current = { left: Math.max(0, goal.left + (next.l - p.l) * scale), top: Math.max(0, goal.top + (next.t - p.t) * scale) };
+    padRef.current = next; setPad(next);
+  }, [fit, base, storedItems, fitTick, tx]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z while the editor is open (never while typing in a field)
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName || "")) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); setSel(-1); onUndo(); } else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); setSel(-1); onRedo(); }
+    };
+    W.addEventListener("keydown", onKey); return () => W.removeEventListener("keydown", onKey);
+  }, [active, onUndo, onRedo, W]);
+  const at = (e: { clientX: number; clientY: number }) => { const p = projection.current; if (p) return [p.x + (e.clientX - p.clientX) * p.k, p.y + (e.clientY - p.clientY) * p.k] as [number, number]; const c = cv.current!, r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height] as [number, number]; };
+  const lw = Math.max(3, (base?.naturalWidth || 900) / 300);
+  const th = textPx ?? lw * 9;   // text height in canvas px (the site: 9 x the line width; the Markup app passes 12 pt)
+  /** Grow around the actual marks, keeping the picture, labels, pen points and arrow tips together. */
+  const setItems = (f: (x: Item[]) => Item[], keep?: boolean) => {
+    // Stamp legacy snapshots before the host saves its undo baseline.
+    const before = { ...padRef.current };
+    if (storedItems.some(it => !it.canvasOrigin)) storeItems(v => itemsAtPad(v, before), true);
+    let next = itemsAtPad(f(itemsRef.current), padRef.current);
+    const c = cv.current, old = padRef.current;
+    if (base && c && next.length) {
+      const g = c.getContext("2d");
+      const bounds = next.map(it => { const b = box(it, g); const margin = it.t === "text" ? it.h * 0.5 : lw * 6;
+        return { x: Math.min(b.x - margin, it.tip?.[0] ?? Infinity), y: Math.min(b.y - margin, it.tip?.[1] ?? Infinity),
+          r: Math.max(b.x + b.w + margin, it.tip?.[0] ?? -Infinity), b: Math.max(b.y + b.h + margin, it.tip?.[1] ?? -Infinity) }; });
+      const extra = { l: Math.max(0, Math.ceil(-Math.min(...bounds.map(b => b.x)))), t: Math.max(0, Math.ceil(-Math.min(...bounds.map(b => b.y)))),
+        r: Math.max(0, Math.ceil(Math.max(...bounds.map(b => b.r)) - base.naturalWidth - old.l - old.r)),
+        b: Math.max(0, Math.ceil(Math.max(...bounds.map(b => b.b)) - base.naturalHeight - old.t - old.b)) };
+      if (Object.values(extra).some(Boolean)) {
+        const scale = c.getBoundingClientRect().width / c.width || 1;
+        setCanvasScale(s => s ?? scale);
+        next = shiftAll(next, extra.l, extra.t);
+        if (drag.current) { drag.current.x += extra.l; drag.current.y += extra.t; }
+        if (projection.current) { projection.current.x += extra.l; projection.current.y += extra.t; }
+        const grown = { l: old.l + extra.l, t: old.t + extra.t, r: old.r + extra.r, b: old.b + extra.b };
+        padRef.current = grown;
+        itemsRef.current = next;
+        storeItems(() => next, keep); setPad(grown);
+        // Scroll after layout expands, so the original image stays under the same screen coordinates.
+        const goal = scrollGoal.current ?? { left: stage.current?.scrollLeft || 0, top: stage.current?.scrollTop || 0 };
+        scrollGoal.current = { left: goal.left + extra.l * scale, top: goal.top + extra.t * scale };
+        W.requestAnimationFrame(() => { if (scrollGoal.current) stage.current?.scrollTo?.(scrollGoal.current); });
+        return;
+      }
+    }
+    itemsRef.current = next; storeItems(() => next, keep);
+  };
+  const addImage = (f: File | null | undefined) => {
+    if (!f || !f.type.startsWith("image/")) return;
+    const im = new Image(); im.onload = () => { const W = cv.current?.width || 900, s = Math.min(1, (W * 0.45) / im.naturalWidth);
+      setItems(x => [...x, { t: "img", x: 20, y: 20, w: im.naturalWidth * s, h: im.naturalHeight * s, color, el: im }]); setTool("select"); };
+    im.src = URL.createObjectURL(f);
+  };
+  useEffect(() => {
+    if (!active) return;
+    const onPaste = (e: ClipboardEvent) => { const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith("image/")); if (f) { e.preventDefault(); addImage(f); } };
+    W.addEventListener("paste", onPaste); return () => W.removeEventListener("paste", onPaste);
+  });
+  const g2 = () => { const g = cv.current?.getContext("2d") ?? null; if (g) g.font = `bold ${th}px Roboto, sans-serif`; return g; };
+  const hit = (x: number, y: number) => { const g = g2(); return items.map((it, k) => [box(it, g), k] as const).reverse().find(([b]) => x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6)?.[1] ?? -1; };
+  /** The eraser's target under the point: strokes (pen, arrow, box outline) by distance to the line, everything else by its box. */
+  const eraseHit = (x: number, y: number) => {
+    const g = g2(), tol = lw * 3;
+    for (let k = items.length - 1; k >= 0; k--) {
+      const it = items[k];
+      if (it.t === "pen" && it.pts?.length) { const p = it.pts; if (p.some((q, n) => segDist(x, y, q[0], q[1], (p[n + 1] ?? q)[0], (p[n + 1] ?? q)[1]) < tol)) return k; continue; }
+      if (it.t === "arrow") { if (segDist(x, y, it.x, it.y, it.x + it.w, it.y + it.h) < tol) return k; continue; }
+      if (it.t === "box") { const [a, b, c2, d] = [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]];
+        if ([[a, b], [b, c2], [c2, d], [d, a]].some(([p, q]) => segDist(x, y, p[0], p[1], q[0], q[1]) < tol)) return k; continue; }
+      const b = box(it, g); if (x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6) return k;
+    }
+    return -1;
+  };
+  /** Open the inline text box right under the pointer (i = the label being re-edited, -1 = a new one). */
+  const openText = (e: { clientX: number; clientY: number }, x: number, y: number, i = -1, tip?: [number, number]) => {
+    const st = stage.current!, s = st.getBoundingClientRect(), it = i >= 0 ? items[i] : null;
+    const c = cv.current!, r = c.getBoundingClientRect(), k = r.width / c.width;
+    setTx({ x: it ? it.x : x, y: it ? it.y : y, left: (it ? r.left + it.x * k : e.clientX) - s.left + st.scrollLeft, top: (it ? r.top + it.y * k : e.clientY) - s.top + st.scrollTop, val: it?.text || "", i, w: it ? Math.max(120, textW(it) * k) : tip ? 240 : 320, tip });
+  };
+  const commitText = () => {
+    if (!tx) return;
+    const v = tx.val.replace(/\s+$/, "");
+    const c = cv.current, k = c ? c.width / c.getBoundingClientRect().width || 1 : 1;   // css px -> canvas px
+    const ta = taRef.current;
+    const w = (ta?.offsetWidth || tx.w) * k;   // the box's (possibly resized) width = the label's wrap width
+    if (tx.i >= 0) setItems(list => (v ? list.map((it, n) => (n === tx.i ? { ...it, text: v, w } : it)) : list.filter((_, n) => n !== tx.i)));
+    else if (v) { setItems(list => [...list, { t: "text", x: tx.x, y: tx.y, w, h: th, color, background, text: v, ...(tx.tip ? { tip: tx.tip } : {}) }]); setSel(items.length); }
+    setTx(null);
+  };
+  const down = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("textarea")) return;
+    if (tx) { commitText(); return; }
+    const [x, y] = at(e);
+    scrollGoal.current = { left: stage.current?.scrollLeft || 0, top: stage.current?.scrollTop || 0 };
+    const c0 = cv.current!; projection.current = { clientX: e.clientX, clientY: e.clientY, x, y, k: c0.width / (c0.getBoundingClientRect().width || 1) };
+    // a selected label's round handle re-aims its arrow (Select or Label tool)
+    if ((tool === "select" || tool === "label") && sel >= 0 && items[sel]?.tip && Math.hypot(x - items[sel].tip![0], y - items[sel].tip![1]) < lw * 4) {
+      (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { mode: "tip", x, y, i: sel }; setItems(v => v); return; }
+    // a selected chevron's round handle turns it
+    const rh = tool === "select" && sel >= 0 && items[sel] ? rotHandle(items[sel]) : null;
+    if (rh && Math.hypot(x - rh[0], y - rh[1]) < lw * 4) { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { mode: "rot", x, y, i: sel }; setItems(v => v); return; }
+    if (tool === "erase") {   // click or drag across marks: each one touched goes (one drag = one undo step)
+      (e.target as Element).setPointerCapture?.(e.pointerId); setSel(-1);
+      const i = eraseHit(x, y); setItems(v => (i >= 0 ? v.filter((_, k) => k !== i) : v));
+      drag.current = { mode: "erase", x, y, i: -1 }; return;
+    }
+    if (tool === "label") {   // on a label: drag it (its arrow stays on its spot); anywhere else: this point is the new arrow's tip, the label opens beside it
+      const i = hit(x, y);
+      if (i >= 0 && items[i].t === "text") { (e.target as Element).setPointerCapture?.(e.pointerId); setSel(i); drag.current = { mode: "move", x, y, i }; setItems(v => v); return; }
+      e.preventDefault();
+      const c = cv.current!, k = c.width / (c.getBoundingClientRect().width || 1), up = y - 60 * k > 0;
+      projection.current = null; openText({ clientX: e.clientX + 36, clientY: e.clientY + (up ? -52 : 52) }, x + 36 * k, y + (up ? -52 : 52) * k, -1, [x, y]); return;
+    }
+    if (tool === "select") {
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      if (sel >= 0) { const b = box(items[sel], g2()); if (Math.abs(x - (b.x + b.w)) < lw * 4 && Math.abs(y - (b.y + b.h)) < lw * 4) { drag.current = { mode: "size", x, y, i: sel }; setItems(v => v); return; } }
+      const i = hit(x, y);
+      setSel(i); if (i >= 0) { drag.current = { mode: "move", x, y, i }; setItems(v => v); } return;
+    }
+    if (tool === "text") { e.preventDefault(); projection.current = null; openText(e, x, y); return; }
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    // Re-save the current white space with every new mark so drawing in it cannot reset the padding.
+    setPad({ ...padRef.current });
+    setItems(v => [...v, tool === "sticker" ? { t: "shape", shape: sticker, x, y, w: 0, h: 0, color, ...(initials.trim() ? { text: initials.trim() } : {}) }
+      : tool === "shape" ? { t: "shape", shape, x, y, w: 0, h: 0, color } : { t: tool, x, y, w: 0, h: 0, color, pts: tool === "pen" ? [[x, y]] : undefined }]);
+    drag.current = { mode: "new", x, y, i: items.length };
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current; if (!d) return; const [x, y] = at(e);
+    if (d.mode === "erase") { const i = eraseHit(x, y); if (i >= 0) setItems(v => v.filter((_, k) => k !== i), true); return; }
+    setItems(v => v.map((it, k) => {
+      if (k !== d.i) return it;
+      if (d.mode === "new") {
+        if (it.t === "pen") return { ...it, pts: [...(it.pts || []), [x, y]] };
+        if (it.t === "shape") { const s = Math.max(Math.abs(x - it.x), Math.abs(y - it.y)); return { ...it, w: x < it.x ? -s : s, h: y < it.y ? -s : s }; }   // a shape stays square-boxed: its drag sets the size
+        return { ...it, w: x - it.x, h: y - it.y };
+      }
+      if (d.mode === "tip") return { ...it, tip: [x, y] as [number, number] };
+      if (d.mode === "rot") { const b = box(it); return { ...it, rot: Math.atan2(y - (b.y + b.h / 2), x - (b.x + b.w / 2)) }; }
+      const dx = x - d.x, dy = y - d.y;
+      if (d.mode === "size") return it.t === "img" ? { ...it, w: Math.max(20, it.w + dx), h: Math.max(20, (it.w + dx) * it.h / it.w) } : it.t === "text" ? { ...it, w: Math.max(it.h * 3, textW(it) + dx) } : it.t === "pen" ? it : { ...it, w: it.w + dx, h: it.h + dy };
+      return shift([it], dx, dy)[0];
+    }), true);
+    if (d.mode !== "new") { const p = at(e); drag.current = { ...d, x: p[0], y: p[1] }; }
+  };
+  /** Pointer up: a shape that was only clicked (no drag) becomes the default size (3% of the picture's width) centred on the click. */
+  const up = () => {
+    const d = drag.current; drag.current = null; projection.current = null; setFitTick(n => n + 1);
+    if ((d?.mode !== "new" && d?.mode !== "size") || items[d.i]?.t !== "shape") return;
+    const s = Math.max(16, Math.round((base?.naturalWidth || 900) * 0.03));
+    // a shape dragged up / left has negative w / h: store its box normalized, so the resize handle (bottom right) is always on the corner it shows
+    setItems(v => v.map((it, k) => {
+      if (k !== d.i || it.t !== "shape") return it;
+      if (d.mode === "new" && Math.abs(it.w) < 6 && Math.abs(it.h) < 6) return { ...it, x: it.x - s / 2, y: it.y - s / 2, w: s, h: s };
+      return it.w < 0 || it.h < 0 ? { ...it, x: Math.min(it.x, it.x + it.w), y: Math.min(it.y, it.y + it.h), w: Math.abs(it.w), h: Math.abs(it.h) } : it;
+    }), true);
+  };
+  const dbl = (e: React.MouseEvent) => { const [x, y] = at(e); const i = hit(x, y); if (i >= 0 && items[i].t === "text") openText(e, x, y, i); };
+  const del = () => { if (sel >= 0) { setItems(v => v.filter((_, k) => k !== sel)); setSel(-1); } };
+  /** White space on one side; markup moves with the picture when the space goes on the left / top. */
+  const grow = (side: keyof Pad) => {
+    const n = Math.round((side === "l" || side === "r" ? base?.naturalWidth || 900 : base?.naturalHeight || 600) * 0.25);
+    const next = { ...pad, [side]: pad[side] + n };
+    if (next.l !== pad.l || next.t !== pad.t) storeItems(v => shiftAll(itemsAtPad(v, pad), next.l - pad.l, next.t - pad.t), true);
+    setPad(next);
+  };
+  const T = (t: Tool, label: string, glyph: string) => <Btn size="sm" variant="secondary" className="srv-tool" pressed={tool === t} aria-label={label} title={label} onClick={() => setTool(t)}>{glyph}</Btn>;
+  const padded = pad.t + pad.r + pad.b + pad.l > 0;
+  /** Move the editor into its own window: same styles, theme and edition as the page; closing that window brings it back. */
+  const popOutNow = () => {
+    const fw = (base?.naturalWidth || 900) + pad.l + pad.r, fh = (base?.naturalHeight || 600) + pad.t + pad.b;
+    const w = Math.min(screen.availWidth - 40, Math.max(760, fw + 60)), h = Math.min(screen.availHeight - 40, Math.max(560, fh + 170));
+    const win = window.open("", "", `popup,width=${Math.round(w)},height=${Math.round(h)}`);
+    if (!win) { alert("The browser blocked the new window. Allow popups for this site and try again."); return; }
+    const d = win.document;
+    d.title = "Markup";
+    for (const a of Array.from(document.documentElement.attributes)) d.documentElement.setAttribute(a.name, a.value);
+    document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>('link[rel="stylesheet"], style').forEach(n => {
+      const c = n.cloneNode(true) as HTMLLinkElement | HTMLStyleElement;
+      if (n instanceof HTMLLinkElement) (c as HTMLLinkElement).href = n.href;   // absolute, so it loads in the blank window
+      d.head.appendChild(c);
+    });
+    d.body.className = `${document.body.className} srv-popbody`;
+    const host = d.createElement("div"); host.className = "srv-pop"; d.body.appendChild(host);
+    win.addEventListener("pagehide", () => { setTx(null); setPop(null); });
+    setTx(null); setPop({ win, host });
+  };
+  const bringBack = () => { setTx(null); setPop(null); };
+  const popBtn = popOut && (pop
+    ? <Btn size="sm" variant="ghost" icon="contract" label="Bring the editor back into the page" data-testid="mk-popin" onClick={bringBack} />
+    : <Btn size="sm" variant="ghost" icon="external" label="Open in its own window" data-testid="mk-popout" onClick={popOutNow} />);
+  const canvasW = (base?.naturalWidth || 900) + pad.l + pad.r, canvasH = (base?.naturalHeight || 600) + pad.t + pad.b;
+  const fitScale = Math.min(1, Math.max(1, stageSize.w - 144) / canvasW, Math.max(1, stageSize.h - 144) / canvasH);
+  const displayScale = canvasScale ?? fitScale * (zoom || 1);
+  const textBackground = items[sel]?.t === "text" ? items[sel].background ?? (items[sel].tip ? items[sel].color : "none") : background;
+  const ed = <div className="srv-ed" data-testid="srv-editor">
+    <div className="srv-bar" role="toolbar" aria-label="Markup tools">
+      {T("select", "Select, move, resize", "⬚")}{T("arrow", "Arrow", "➚")}{T("box", "Box", "▭")}{T("pen", "Pen", "✎")}{T("text", "Text label", "T")}{T("erase", "Eraser: click or drag across marks to remove them", "⌫")}
+      <Btn size="sm" className="srv-tool" pressed={tool === "shape"} aria-label="Shapes" data-testid="mk-shapes" title="Shapes: click to stamp, drag to size" onClick={() => setTool("shape")}>{SHAPES.find(s => s.k === shape)!.glyph}</Btn>
+      {tool === "shape" && <span className="mk-shapes" role="group" aria-label="Shape">{SHAPES.map(s => <Btn key={s.k} size="sm" className="srv-tool mk-shape" pressed={shape === s.k} aria-label={s.label} data-testid={`mk-shape-${s.k}`} onClick={() => setShape(s.k)}>{s.glyph}</Btn>)}</span>}
+      <Btn size="sm" className="srv-tool" pressed={tool === "sticker"} aria-label="Stickers" data-testid="mk-stickers" title="Stickers: check or X, with your initials if you type them" onClick={() => setTool("sticker")}>{STICKERS.find(s => s.k === sticker)!.glyph}</Btn>
+      {tool === "sticker" && <span className="mk-shapes" role="group" aria-label="Sticker">{STICKERS.map(s => <Btn key={s.k} size="sm" className="srv-tool mk-shape" pressed={sticker === s.k} aria-label={s.label} data-testid={`mk-sticker-${s.k}`} onClick={() => setSticker(s.k)}>{s.glyph}</Btn>)}
+        <input className="mk-initials" type="text" maxLength={4} size={5} aria-label="Initials on stickers" data-testid="mk-initials" placeholder="Initials" title="Your initials, added beside each sticker (leave empty for none)" value={initials} onChange={e => setInitials(e.target.value)} /></span>}
+      <Btn size="sm" pressed={tool === "label"} data-testid="mk-label" title="Label with its own arrow: click what you point at, then type" onClick={() => setTool("label")}>+ Label</Btn>
+      <span className="mk-dots" role="group" aria-label="Color">{DOTS.map(c => <button key={c} type="button" className={`mk-dot${color === c ? " on" : ""}`} style={{ background: c }} aria-label={c} aria-pressed={color === c} onClick={() => pickColor(c)} />)}
+        <label className="srv-color mk-any" title="Any color"><input type="color" aria-label="Any color" value={color} onChange={e => pickColor(e.target.value)} /></label></span>
+      <span className="srv-sep" />
+      <span className="mk-background" role="group" aria-label="Text box background">
+        <span>Text background</span>
+        <Btn size="sm" pressed={textBackground === "none"} onClick={() => { setBackground("none"); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: "none" } : it)); }}>None</Btn>
+        <Btn size="sm" pressed={textBackground !== "none"} onClick={() => { setBackground(backgroundColor); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: backgroundColor } : it)); }}>Color</Btn>
+        <label className="srv-color" title="Text background color"><input type="color" aria-label="Text background color" value={/^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor}
+          onChange={e => { const bg = e.target.value; setBackground(bg); setBackgroundColor(bg); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: bg } : it)); }} /></label>
+      </span>
+      <span className="srv-sep" />
+      <Btn size="sm" variant="ghost" icon="undo" data-testid="srv-undo" title="Ctrl+Z" onClick={() => { setSel(-1); onUndo(); }}>Undo</Btn>
+      <Btn size="sm" variant="ghost" icon="redo" data-testid="srv-redo" title="Ctrl+Y or Ctrl+Shift+Z" onClick={() => { setSel(-1); onRedo(); }}>Redo</Btn>
+      <Btn size="sm" variant="ghost" icon="trash" label="Delete selected" disabled={sel < 0} onClick={del} />
+      <span className="srv-sep" />
+      <Btn size="sm" variant="ghost" pressed={!zoom && !canvasScale} onClick={() => { scrollGoal.current = null; stage.current?.scrollTo?.(0, 0); setZoom(0); setCanvasScale(null); }}>Fit</Btn>
+      <Btn size="sm" variant="ghost" icon="minus" label="Zoom out" onClick={() => { setCanvasScale(null); setZoom(z => Math.max(0.25, (z || 1) / 1.25)); }} />
+      <Btn size="sm" variant="ghost" icon="plus" label="Zoom in" onClick={() => { setCanvasScale(null); setZoom(z => Math.min(4, (z || 1) * 1.25)); }} />
+      <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>
+      <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span>
+    </div>
+    {!fit && <div className="srv-space" role="group" aria-label="Add white space around the figure">
+      <span className="sub2">Room for comments, + space:</span>
+      {SIDES.map(([s, name]) => <Btn key={s} size="sm" variant="ghost" icon="plus" data-testid={`srv-space-${s}`} onClick={() => grow(s)}>{name}</Btn>)}
+      {padded && <Btn size="sm" variant="ghost" onClick={() => { if (pad.l || pad.t) storeItems(v => shiftAll(itemsAtPad(v, pad), -pad.l, -pad.t), true); scrollGoal.current = null; setPad(NOPAD); setCanvasScale(null); }}>Remove space</Btn>}
+    </div>}
+    <div className="srv-stage" ref={stage} aria-label="Markup canvas and surrounding workspace" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={dbl}
+      onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addImage(e.dataTransfer.files[0]); }}
+      tabIndex={0} onKeyDown={e => { if (!tx && (e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); del(); } }}>
+      <div className="srv-workspace" style={{ width: Math.max(stageSize.w + pad.l * displayScale, canvasW * displayScale + 144), height: Math.max(stageSize.h + pad.t * displayScale, canvasH * displayScale + 144) }}>
+        <canvas ref={cv} className={`srv-cv t-${tool}`} style={{ width: canvasW * displayScale, maxWidth: "none" }} />
+      </div>
+      {tx && <textarea ref={taRef} className="srv-tx" data-testid="srv-textbox" autoFocus aria-label="Label text" rows={5} value={tx.val} placeholder="Type a note. Ctrl+Enter or click outside places it, Esc cancels."
+        style={{ left: tx.left, top: tx.top, width: tx.w, color }} onChange={e => setTx({ ...tx, val: e.target.value })}
+        onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTx(null); } }} onBlur={commitText} />}
+    </div>
+    {hint && <p className="sub2 srv-hint">Draw anywhere in the surrounding workspace; the canvas grows to include your marks. Paste (Ctrl+V) or drop an image to add a layer. Text: click and type (Ctrl+Enter places it, Esc cancels); double-click to edit. Select a text box to change its background color or choose None. + Label keeps its arrow on the same spot when you move the text.</p>}
+  </div>;
+  if (!pop) return ed;
+  return <>
+    <div className="srv-ed srv-popped" data-testid="srv-popped">
+      <span className="sub2">The markup editor is open in its own window. Edits there land here.</span>
+      <Btn size="sm" variant="ghost" icon="external" onClick={() => pop.win.focus()}>Show window</Btn>
+      <Btn size="sm" variant="ghost" icon="contract" onClick={bringBack}>Bring back here</Btn>
+    </div>
+    {createPortal(ed, pop.host)}
+  </>;
+}
+
+/** A figure + its markup flattened to one canvas (what Copy / the .pptx export carry). */
+export function flattenMarkup(img: string, items: Item[], pad: Pad = NOPAD): Promise<HTMLCanvasElement> {
+  return new Promise((ok, bad) => {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth + pad.l + pad.r; c.height = im.naturalHeight + pad.t + pad.b; draw(c, im, items, -1, pad); ok(c); };
+    im.onerror = () => bad(new Error("figure not loaded"));
+    im.src = img;
+  });
+}

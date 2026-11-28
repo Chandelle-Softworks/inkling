@@ -1,0 +1,22 @@
+{
+  "id": "/markup/",
+  "name": "Markup",
+  "short_name": "Markup",
+  "description": "Mark up any image: arrows, boxes, pen, text, labels, shapes, stickers.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f4f9e",
+  "icons": [
+    { "src": "markup-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "markup-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "markup-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "markup-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "markup-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "file_handlers": [
+    { "action": "./", "accept": { "image/png": [".png"], "image/jpeg": [".jpg", ".jpeg"], "image/gif": [".gif"], "image/webp": [".webp"], "image/bmp": [".bmp"] } }
+  ],
+  "launch_handler": { "client_mode": "navigate-new" }
+}

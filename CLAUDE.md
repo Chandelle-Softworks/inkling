@@ -1,0 +1,25 @@
+# Markup
+
+Mark up any image in the browser: arrows, boxes, pen, text (white plate + border by default), labels with their own arrow,
+shapes, stickers (✔ ✘ 🚫 ❓ › with optional initials; the chevron turns), an eraser, undo / redo. The page crops to what you drew.
+Paste (Ctrl+V) or open a picture, mark it up, Copy or Save PNG. Everything stays in your browser.
+
+**Use it:** https://shamgar1214.github.io/markup/ · Edge: ⋯ > Apps > Install this site as an app (then "Open with > Markup" works for
+images, and the clipboard permission sticks, so it opens with the picture on your clipboard).
+
+## Layout
+- `src/core/`: the editor and the app. **Synced into the SUPER Data Compendium** (`aso-super-insitu-atlas` `web/src/markup/core/`)
+  by its super2 job `deploy/markup_sync.sh`, which opens a PR there when this folder changes. Core imports only React, its own files
+  and `../ui` (guard `src/core/selfcontained.test.ts`).
+- `src/ui.tsx`: this repo's buttons / file input / clipboard helpers (the Compendium has its own `ui.ts` with the same exports).
+- `src/main.tsx`, `src/base.css`, `index.html`, `public/` (manifest, icons, service worker): the hosted app.
+
+## Commands
+- `npm ci`, `npm run dev`, `npx vitest run`, `npm run build` (-> `dist/`), `npm run build:offline` (-> `dist-offline/Markup.html`, one file, no internet).
+- Deploy: push to `main`; `.github/workflows/pages.yml` tests, builds and publishes to Pages.
+
+## House rules
+- Edit the editor here (`src/core/`), never in the Compendium copy. Keep core free of other imports (the guard test fails otherwise).
+- A new `../ui` export or prop must also be added to the Compendium's `web/src/markup/ui.ts`, or its sync PR fails tsc.
+
+- Run tests on super2, never on the Windows work PC: bundle -> clone into a temp dir -> npm ci -> npx tsc --noEmit -> npx vitest run.

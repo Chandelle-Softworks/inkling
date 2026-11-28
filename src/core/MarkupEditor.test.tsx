@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+// Regression (2026-11-23): New window / Bring back moves the editor through a portal, which mounts a NEW <canvas>. The draw effect has to run
+// for it, or the popped-out (and the returned) editor shows a blank 300x150 canvas.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { MarkupEditor, NOPAD, darker, itemsAtPad, draw, flattenMarkup } from "./MarkupEditor";
+import type { Item, Pad } from "./types";
+
+class FakeImage { naturalWidth = 640; naturalHeight = 480; onload: (() => void) | null = null; crossOrigin = "";
+  set src(_: string) { queueMicrotask(() => this.onload?.()); } }
+
+const realImage = globalThis.Image;
+beforeEach(() => { (globalThis as unknown as { Image: unknown }).Image = FakeImage; vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null); });
+afterEach(() => { (globalThis as unknown as { Image: unknown }).Image = realImage; vi.restoreAllMocks(); document.querySelectorAll(".srv-pop").forEach(n => n.remove()); });
+
+const ed = () => render(<MarkupEditor img="data:image/png;base64,x" items={[]} setItems={() => {}} onUndo={() => {}} onRedo={() => {}} pad={NOPAD} setPad={() => {}} active hint={false} />);
+const canvas = () => document.querySelector<HTMLCanvasElement>("canvas.srv-cv")!;
+
+describe("MarkupEditor pop-out", () => {
+  it("draws the picture on the new canvas in the pop-out window and again after bringing it back", async () => {
+    ed();
+    await act(async () => {});
+    expect(canvas().width).toBe(640);
+    // the pop-out window = this document + its own events (the editor uses document, events, focus, close)
+    const et = new EventTarget();
+    vi.spyOn(window, "open").mockReturnValue({ document, focus: () => {}, close: () => {},
+      addEventListener: et.addEventListener.bind(et), removeEventListener: et.removeEventListener.bind(et) } as unknown as Window);
+    await act(async () => { fireEvent.click(screen.getByTestId("mk-popout")); });
+    expect(screen.getByTestId("srv-popped")).toBeTruthy();
+    expect(canvas().closest(".srv-pop")).toBeTruthy();
+    expect(canvas().width).toBe(640);
+    expect(canvas().height).toBe(480);
+    await act(async () => { et.dispatchEvent(new Event("pagehide")); });   // closing the window brings the editor back
+    expect(screen.queryByTestId("srv-popped")).toBeNull();
+    expect(canvas().closest(".srv-pop")).toBeNull();
+    expect(canvas().width).toBe(640);
+  });
+});
+
+describe("MarkupEditor workspace and text backgrounds", () => {
+  let seen: Item[], padding: Pad;
+  function Host() {
+    const [items, set] = useState<Item[]>([{ t: "text", x: 200, y: 100, w: 150, h: 16, color: "#e5262b", text: "Note", tip: [300, 300] }]);
+    const [pad, setPad] = useState(NOPAD);
+    seen = items; padding = pad;
+    return <MarkupEditor img="data:image/png;base64,x" items={items} setItems={f => set(f)} onUndo={() => {}} onRedo={() => {}} pad={pad} setPad={setPad} active hint={false} />;
+  }
+  async function mount() {
+    if (!("PointerEvent" in window)) (window as unknown as { PointerEvent: unknown }).PointerEvent = class extends MouseEvent {};
+    render(<Host />); await act(async () => {});
+    vi.spyOn(canvas(), "getBoundingClientRect").mockImplementation(() => ({ left: 0, top: 0, width: canvas().width, height: canvas().height, right: canvas().width, bottom: canvas().height, x: 0, y: 0, toJSON: () => ({}) }));
+  }
+  it("expands on the right and bottom while drawing through the surrounding workspace", async () => {
+    await mount();
+    fireEvent.pointerDown(canvas(), { clientX: 600, clientY: 400, pointerId: 1 });
+    fireEvent.pointerMove(canvas().parentElement!, { clientX: 760, clientY: 580, pointerId: 1 });
+    fireEvent.pointerUp(canvas().parentElement!, { pointerId: 1 });
+    expect(padding.r).toBeGreaterThanOrEqual(120); expect(padding.b).toBeGreaterThanOrEqual(100);
+    expect(seen[1]).toMatchObject({ t: "arrow", w: 160, h: 180 });
+    expect(canvas().width).toBe(640 + padding.r);
+    const flat = await flattenMarkup("x", seen, padding); expect(flat.width).toBe(canvas().width); expect(flat.height).toBe(canvas().height);
+  });
+  it("expands left and top, moves every existing arrow tip with the image, and keeps drag coordinates stable", async () => {
+    await mount();
+    fireEvent.pointerDown(canvas(), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(canvas().parentElement!, { clientX: -100, clientY: -80, pointerId: 1 });
+    fireEvent.pointerMove(canvas().parentElement!, { clientX: -130, clientY: -110, pointerId: 1 });
+    fireEvent.pointerUp(canvas().parentElement!, { pointerId: 1 });
+    expect(padding.l).toBeGreaterThan(130); expect(padding.t).toBeGreaterThan(110);
+    expect(seen[0].x - padding.l).toBe(200); expect(seen[0].tip!.map((v, i) => v - (i ? padding.t : padding.l))).toEqual([300, 300]);
+    expect(seen[1].w).toBe(-230); expect(seen[1].h).toBe(-210);
+    const beforeGrowth = [{ ...seen[0], x: 200, y: 100, tip: [300, 300] as [number, number], canvasOrigin: [0, 0] as [number, number] }];
+    expect(itemsAtPad(beforeGrowth, padding)[0]).toMatchObject({ x: seen[0].x, y: seen[0].y, tip: seen[0].tip });
+  });
+  it("can start an arrow in the workspace outside the image", async () => {
+    await mount();
+    fireEvent.pointerDown(canvas().parentElement!, { clientX: -40, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(canvas().parentElement!, { clientX: 60, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(canvas().parentElement!, { pointerId: 1 });
+    expect(padding.l).toBeGreaterThan(40); expect(seen[1].w).toBe(100);
+  });
+  it("the existing Add space and Remove space controls keep normalized marks anchored to the image", async () => {
+    await mount(); fireEvent.click(screen.getByRole("button", { name: "Select, move, resize" }));
+    fireEvent.pointerDown(canvas(), { clientX: 230, clientY: 110, pointerId: 1 }); fireEvent.pointerUp(canvas(), { pointerId: 1 });
+    fireEvent.click(screen.getByTestId("srv-space-l")); fireEvent.click(screen.getByTestId("srv-space-t"));
+    expect(seen[0].x - padding.l).toBe(200); expect(seen[0].y - padding.t).toBe(100);
+    expect(seen[0].tip).toEqual([300 + padding.l, 300 + padding.t]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove space" }));
+    expect(seen[0]).toMatchObject({ x: 200, y: 100, tip: [300, 300] }); expect(padding).toEqual(NOPAD);
+  });
+  it("changes and removes the selected text box background", async () => {
+    await mount(); fireEvent.click(screen.getByRole("button", { name: "Select, move, resize" }));
+    fireEvent.pointerDown(canvas(), { clientX: 230, clientY: 110, pointerId: 1 }); fireEvent.pointerUp(canvas(), { pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: /^Color$/ }));
+    expect(seen[0].background).toBe("#ffffff");
+    fireEvent.change(screen.getByLabelText("Text background color"), { target: { value: "#cceeff" } }); expect(seen[0].background).toBe("#cceeff");
+    fireEvent.click(screen.getByRole("button", { name: "None" })); expect(seen[0].background).toBe("none");
+  });
+  it("renders a custom background in the shared export renderer, and none removes its fill and border", () => {
+    const g = { clearRect: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(), measureText: (s: string) => ({ width: s.length * 8 }), save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), roundRect: vi.fn(), fill: vi.fn(), stroke: vi.fn(), fillText: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn() };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(g as unknown as CanvasRenderingContext2D);
+    const c = document.createElement("canvas"), text: Item = { t: "text", x: 10, y: 10, w: 100, h: 16, text: "Note", color: "#e5262b", background: "#ffffff" };
+    draw(c, null, [text], -1); expect(g.roundRect).toHaveBeenCalledOnce();
+    g.roundRect.mockClear(); g.stroke.mockClear(); draw(c, null, [{ ...text, background: "none" }], -1);
+    expect(g.roundRect).not.toHaveBeenCalled(); expect(g.stroke).not.toHaveBeenCalled(); expect(g.fillText).toHaveBeenLastCalledWith("Note", 10, 10);
+  });
+});
+
+// Shapes tool (2026-11-24): a click stamps a filled shape in the chosen color, a drag sizes it; select / move / delete work like a box.
+describe("MarkupEditor Shapes tool", () => {
+  let seen: Item[] = [];
+  function Host() {
+    const [items, set] = useState<Item[]>([]);
+    seen = items;
+    return <MarkupEditor img="data:image/png;base64,x" items={items} setItems={f => set(f)} onUndo={() => {}} onRedo={() => {}} pad={NOPAD} setPad={() => {}} active hint={false} />;
+  }
+  // jsdom: the canvas has no layout (rect 640 x 480 = 1:1) and may lack PointerEvent (clientX is what the editor reads)
+  const mount = async () => {
+    if (!("PointerEvent" in window)) (window as unknown as { PointerEvent: unknown }).PointerEvent = class extends MouseEvent {};
+    render(<Host />);
+    await act(async () => {});
+    vi.spyOn(canvas(), "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 640, height: 480, right: 640, bottom: 480, x: 0, y: 0, toJSON: () => ({}) });
+  };
+  const at = (type: "pointerDown" | "pointerMove" | "pointerUp", x: number, y: number) => act(async () => { fireEvent[type](canvas(), { clientX: x, clientY: y, pointerId: 1 }); });
+
+  it("a click with the Shapes tool stamps one filled star in the picked color, centred on the click at the default size", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "#2e9e44" }));
+    await at("pointerDown", 300, 200); await at("pointerUp", 300, 200);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ t: "shape", shape: "star", color: "#2e9e44" });
+    expect(seen[0].w).toBe(seen[0].h);
+    expect(seen[0].w).toBeGreaterThanOrEqual(16);
+    expect(seen[0].x + seen[0].w / 2).toBeCloseTo(300);
+    expect(seen[0].y + seen[0].h / 2).toBeCloseTo(200);
+  });
+
+  it("another shape in the picker is stamped, and a drag sizes it", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Triangle" }));
+    await at("pointerDown", 100, 100); await at("pointerMove", 160, 140); await at("pointerUp", 160, 140);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ t: "shape", shape: "triangle", x: 100, y: 100, w: 60, h: 60 });   // square box: the longer side wins
+  });
+
+  it("a shape dragged up and left is stored with a positive box, so its resize handle sits on the corner it shows", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    await at("pointerDown", 200, 200); await at("pointerMove", 150, 170); await at("pointerUp", 150, 170);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ t: "shape", x: 150, y: 150, w: 50, h: 50 });
+  });
+
+  it("Select picks a stamped shape and moves it, Delete selected removes it", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    await at("pointerDown", 300, 200); await at("pointerUp", 300, 200);
+    const x0 = seen[0].x, y0 = seen[0].y;
+    fireEvent.click(screen.getByRole("button", { name: "Select, move, resize" }));
+    await at("pointerDown", 300, 200); await at("pointerMove", 350, 240); await at("pointerUp", 350, 240);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].x).toBeCloseTo(x0 + 50); expect(seen[0].y).toBeCloseTo(y0 + 40);
+    fireEvent.click(screen.getByRole("button", { name: "Delete selected" }));
+    expect(seen).toHaveLength(0);
+  });
+
+  it("darker() gives a shape its outline color", () => {
+    expect(darker("#ffffff")).toBe("#8c8c8c");
+    expect(darker("not a color")).toBe("#1a1a1a");
+  });
+});
