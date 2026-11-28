@@ -189,7 +189,8 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const [stageSize, setStageSize] = useState({ w: 900, h: 480 });
   useLayoutEffect(() => {
     const el = stage.current; if (!el) return;
-    const size = () => setStageSize({ w: el.clientWidth, h: el.clientHeight });
+    // offsetWidth/Height include the scrollbars: clientWidth shrinks when one appears, which refit the canvas, which hid it again (the canvas shook)
+    const size = () => setStageSize(s => (s.w === el.offsetWidth && s.h === el.offsetHeight ? s : { w: el.offsetWidth, h: el.offsetHeight }));
     size(); if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(size); observer.observe(el); return () => observer.disconnect();
   }, [pop]);
