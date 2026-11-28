@@ -33,6 +33,8 @@ async function clipAllowed(): Promise<boolean> {
 export function MarkupApp() {
   const [doc, setDoc] = useState<Doc>(() => fresh(blankPage(), true));
   const [msg, setMsg] = useState("");
+  const [border, setBorderState] = useState(() => { try { return localStorage.getItem("markup.border") !== "0"; } catch { return true; } });
+  const setBorder = (on: boolean) => { setBorderState(on); try { localStorage.setItem("markup.border", on ? "1" : "0"); } catch { /* storage off: this tab only */ } };
   const docRef = useRef(doc); docRef.current = doc;
   const untouched = (d: Doc) => d.blank && !d.now.length && !d.past.length;
   const usePicture = useCallback(async (b: Blob, why: string) => { setDoc(fresh(await readFile(b), false)); setMsg(why); }, []);
@@ -81,7 +83,8 @@ export function MarkupApp() {
   const onUndo = useCallback(() => setItems(x => x, false), [setItems]);
   const onRedo = useCallback(() => setDoc(o => (o.fut.length ? { ...o, now: o.fut[0], past: [...o.past, o.now], fut: o.fut.slice(1) } : o)), []);
 
-  const flat = () => flattenMarkup(doc.img, doc.now, doc.pad);
+  /** Border on: Copy / Save PNG carry a thin gray border, so added white space still shows on a white page or chat. */
+  const flat = async () => { const c = await flattenMarkup(doc.img, doc.now, doc.pad), g = c.getContext("2d"); if (g && border) { g.strokeStyle = "#c4cbd6"; g.lineWidth = 2; g.strokeRect(1, 1, c.width - 2, c.height - 2); } return c; };
   const copy = async () => { const e = await copyPicture(await flat()); setMsg(e || "Copied to the clipboard"); };
   const save = async () => {
     const url = URL.createObjectURL(await canvasBlob(await flat()));
@@ -108,6 +111,7 @@ export function MarkupApp() {
       <Btn size="sm" variant="ghost" icon="files" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
       <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
       <Btn size="sm" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
+      <Btn size="sm" variant="ghost" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}>Border</Btn>
       <span className="mka-msg" role="status">{msg}</span>
     </div>
     <div className="mka-ed">

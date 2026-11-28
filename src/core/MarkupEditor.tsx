@@ -172,6 +172,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   /** Pick a color: it becomes the drawing color, and a selected mark takes it too. */
   const pickColor = (c: string) => { setColor(c); if (sel >= 0 && items[sel] && items[sel].t !== "img") setItems(v => v.map((it, i) => (i === sel ? { ...it, color: c } : it))); };
   const [canvasScale, setCanvasScale] = useState<number | null>(null);
+  const [room, setRoom] = useState<Pad>(NOPAD);   // fit: white space added with + space, kept as a minimum margin around the picture (the crop never takes it)
   const [shape, setShape] = useState<ShapeKind>("star");
   const [zoom, setZoom] = useState(0);   // 0 = fit
   const [sel, setSel] = useState(-1);
@@ -201,7 +202,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     window.addEventListener("pagehide", shut);
     return () => { window.removeEventListener("pagehide", shut); pop.win.close(); };
   }, [pop]);
-  useEffect(() => { const im = new Image(); im.onload = () => setBase(im); im.src = img; setSel(-1); setTx(null); setCanvasScale(null); projection.current = null; }, [img]);
+  useEffect(() => { const im = new Image(); im.onload = () => setBase(im); im.src = img; setSel(-1); setTx(null); setCanvasScale(null); setRoom(NOPAD); projection.current = null; }, [img]);
   useEffect(() => { const c = cv.current; if (c && base) { c.width = base.naturalWidth + pad.l + pad.r; c.height = base.naturalHeight + pad.t + pad.b; draw(c, base, items, tx ? -1 : sel, pad, tx?.i ?? -1); } }, [base, items, sel, pad, tx, pop]);   // pop: popping out / back mounts a NEW canvas (portal), redraw it
   // Crop to content (fit): after every edit, undo / redo and finished drag, the white space around the content becomes exactly the margin it needs.
   // The pad may go negative (crops into a blank page); marks stay anchored to the picture through their canvasOrigin.
@@ -210,7 +211,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const c = cv.current, g = c?.getContext("2d") ?? null, p = padRef.current, Wb = base.naturalWidth, Hb = base.naturalHeight;
     const rects = itemsRef.current.map(it => { const b = box(it, g), m = it.t === "text" ? it.h * 0.5 : lw * 6;
       return { x: Math.min(b.x - m, it.tip?.[0] ?? Infinity), y: Math.min(b.y - m, it.tip?.[1] ?? Infinity), r: Math.max(b.x + b.w + m, it.tip?.[0] ?? -Infinity), b: Math.max(b.y + b.h + m, it.tip?.[1] ?? -Infinity) }; });
-    if (fit === "picture" || !rects.length) rects.push({ x: p.l, y: p.t, r: p.l + Wb, b: p.t + Hb });   // an empty blank page stays the whole page
+    if (fit === "picture" || !rects.length) rects.push({ x: p.l - room.l, y: p.t - room.t, r: p.l + Wb + room.r, b: p.t + Hb + room.b });   // an empty blank page stays the whole page
     const minX = Math.min(...rects.map(q => q.x)), minY = Math.min(...rects.map(q => q.y)), maxX = Math.max(...rects.map(q => q.r)), maxY = Math.max(...rects.map(q => q.b));
     const next = { l: Math.ceil(p.l - minX), t: Math.ceil(p.t - minY), r: Math.ceil(maxX - p.l - Wb), b: Math.ceil(maxY - p.t - Hb) };
     if (next.l === p.l && next.t === p.t && next.r === p.r && next.b === p.b) return;
@@ -219,7 +220,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const goal = scrollGoal.current ?? { left: stage.current?.scrollLeft || 0, top: stage.current?.scrollTop || 0 };
     scrollGoal.current = { left: Math.max(0, goal.left + (next.l - p.l) * scale), top: Math.max(0, goal.top + (next.t - p.t) * scale) };
     padRef.current = next; setPad(next);
-  }, [fit, base, storedItems, fitTick, tx]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fit, base, storedItems, fitTick, tx, room]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z while the editor is open (never while typing in a field)
   useEffect(() => {
     if (!active) return;
@@ -383,6 +384,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const grow = (side: keyof Pad) => {
     const n = Math.round((side === "l" || side === "r" ? base?.naturalWidth || 900 : base?.naturalHeight || 600) * 0.25);
     const next = { ...pad, [side]: pad[side] + n };
+    if (fit) setRoom(r => ({ ...r, [side]: r[side] + n }));
     if (next.l !== pad.l || next.t !== pad.t) storeItems(v => shiftAll(itemsAtPad(v, pad), next.l - pad.l, next.t - pad.t), true);
     setPad(next);
   };
@@ -445,10 +447,10 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>
       <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span>
     </div>
-    {!fit && <div className="srv-space" role="group" aria-label="Add white space around the figure">
+    {fit !== "marks" && <div className="srv-space" role="group" aria-label="Add white space around the figure">
       <span className="sub2">Room for comments, + space:</span>
       {SIDES.map(([s, name]) => <Btn key={s} size="sm" variant="ghost" icon="plus" data-testid={`srv-space-${s}`} onClick={() => grow(s)}>{name}</Btn>)}
-      {padded && <Btn size="sm" variant="ghost" onClick={() => { if (pad.l || pad.t) storeItems(v => shiftAll(itemsAtPad(v, pad), -pad.l, -pad.t), true); scrollGoal.current = null; setPad(NOPAD); setCanvasScale(null); }}>Remove space</Btn>}
+      {padded && <Btn size="sm" variant="ghost" onClick={() => { if (pad.l || pad.t) storeItems(v => shiftAll(itemsAtPad(v, pad), -pad.l, -pad.t), true); scrollGoal.current = null; setPad(NOPAD); setRoom(NOPAD); setCanvasScale(null); }}>Remove space</Btn>}
     </div>}
     <div className="srv-stage" ref={stage} aria-label="Markup canvas and surrounding workspace" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={dbl}
       onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addImage(e.dataTransfer.files[0]); }}
