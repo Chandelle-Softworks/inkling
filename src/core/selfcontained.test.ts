@@ -1,4 +1,4 @@
-// markup/core is owned by the standalone Markup repo (github.com/Shamgar1214/markup) and synced in by deploy/markup_sync.sh.
+// markup/core is owned by the standalone Markup repo (github.com/Shamgar1214/markup) and synced in by tools/markup_sync.ps1.
 // It must build there too, so it imports only React, its own files, and the adapter "../ui" (each side has its own ui.ts).
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";

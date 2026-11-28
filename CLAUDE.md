@@ -9,7 +9,7 @@ images, and the clipboard permission sticks, so it opens with the picture on you
 
 ## Layout
 - `src/core/`: the editor and the app. **Synced into the SUPER Data Compendium** (`aso-super-insitu-atlas` `web/src/markup/core/`)
-  by its super2 job `deploy/markup_sync.sh`, which opens a PR there when this folder changes. Core imports only React, its own files
+  by its `tools/markup_sync.ps1` (work PC: opens the sync PR; its nightly super2 job `deploy/markup_drift.sh` DMs when the copies differ). Core imports only React, its own files
   and `../ui` (guard `src/core/selfcontained.test.ts`).
 - `src/ui.tsx`: this repo's buttons / file input / clipboard helpers (the Compendium has its own `ui.ts` with the same exports).
 - `src/main.tsx`, `src/base.css`, `index.html`, `public/` (manifest, icons, service worker): the hosted app.

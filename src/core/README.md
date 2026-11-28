@@ -1,7 +1,8 @@
 # markup/core: the markup editor + Markup app
 
 **Source of truth: https://github.com/Shamgar1214/markup (`src/core/`).** Edit it there, never in the Compendium copy (`aso-super-insitu-atlas` `web/src/markup/core/`).
-`deploy/markup_sync.sh` (super2 cron) copies that folder into `web/src/markup/core/` and opens a Compendium PR when it changes;
+The Compendium's `tools/markup_sync.ps1` (work PC) copies that folder into `web/src/markup/core/` and opens a PR; its nightly super2 job
+`deploy/markup_drift.sh` DMs when the two differ;
 a change made only here is overwritten by the next sync.
 
 - `MarkupEditor.tsx`: the ONE markup editor (Table 2, depth review, bias figures, deck slides, the Markup app).
