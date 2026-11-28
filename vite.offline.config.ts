@@ -19,7 +19,7 @@ function inlineAll(): Plugin {
       if (!page || page.type !== "asset") return;
       let html = String(page.source);
       for (const [name, f] of Object.entries(bundle)) {
-        const q = f.fileName.replace(/[.*+?^${}()|[\]\]/g, "\$&");
+        const q = f.fileName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         if (f.type === "chunk") { html = html.replace(new RegExp(`<script[^>]*src="[^"]*${q}"[^>]*></script>`), () => `<script type="module">${f.code}</script>`); delete bundle[name]; }
         else if (f.fileName.endsWith(".css")) { html = html.replace(new RegExp(`<link[^>]*href="[^"]*${q}"[^>]*>`), () => `<style>${String(f.source)}</style>`); delete bundle[name]; }
       }
