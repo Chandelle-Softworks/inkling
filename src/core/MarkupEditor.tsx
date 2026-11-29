@@ -54,7 +54,7 @@ export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items:
   layer?: { lw: number; scale?: number; under?: CanvasImageSource }) {
   if (!layer) items = itemsAtPad(items, pad);
   const g = c.getContext("2d"); if (!g) return;
-  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (layer) g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, c.width, c.height);
   if (!layer) { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); }
   else if (layer.under) { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(layer.under, 0, 0, c.width, c.height); }
