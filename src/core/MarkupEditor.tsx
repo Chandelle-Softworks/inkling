@@ -13,7 +13,7 @@ import type { Item, Pad, ShapeKind } from "./types";
 import { Btn, PickerInput } from "../ui";
 import "./editor.css";
 
-type Tool = "select" | "arrow" | "box" | "pen" | "text" | "label" | "shape" | "sticker" | "erase";
+type Tool = "select" | "arrow" | "line" | "box" | "ellipse" | "pen" | "text" | "label" | "shape" | "sticker" | "erase";
 /** Stickers: a stroked check / X stamp, with the person's initials beside it when they typed some. */
 export const STICKERS: { k: ShapeKind; label: string; glyph: string }[] = [{ k: "check", label: "Check", glyph: "✔" }, { k: "x", label: "X", glyph: "✘" },
   { k: "no", label: "No", glyph: "🚫" }, { k: "question", label: "Question", glyph: "❓" }, { k: "chevron", label: "Chevron", glyph: "›" }];
@@ -23,7 +23,7 @@ const readInitials = () => { try { return localStorage.getItem(INITIALS_KEY) || 
 /** Initials beside a sticker: bold, 45% of its height, bottom-aligned just right of it. */
 const initialsFont = (h: number) => `bold ${Math.max(10, Math.abs(h) * 0.45)}px Roboto, sans-serif`;
 export const SHAPES: { k: ShapeKind; label: string; glyph: string }[] = [
-  { k: "star", label: "Star", glyph: "★" }, { k: "circle", label: "Circle", glyph: "●" }, { k: "triangle", label: "Triangle", glyph: "▲" },
+  { k: "star", label: "Star", glyph: "★" }, { k: "circle", label: "Filled circle", glyph: "●" }, { k: "triangle", label: "Triangle", glyph: "▲" },
   { k: "square", label: "Square", glyph: "■" }, { k: "diamond", label: "Diamond", glyph: "◆" }];
 /** A darker edge of a #rrggbb color (so a filled shape reads on any background); other color strings fall back to near-black. */
 export function darker(c: string, k = 0.45) {
@@ -59,6 +59,8 @@ export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items:
     g.strokeStyle = g.fillStyle = it.color; g.lineWidth = lw; g.lineCap = g.lineJoin = "round";
     if (it.t === "img" && it.el) g.drawImage(it.el, it.x, it.y, it.w, it.h);
     else if (it.t === "box") g.strokeRect(it.x, it.y, it.w, it.h);
+    else if (it.t === "ellipse") { g.beginPath(); g.ellipse(it.x + it.w / 2, it.y + it.h / 2, Math.abs(it.w) / 2, Math.abs(it.h) / 2, 0, 0, Math.PI * 2); g.stroke(); }
+    else if (it.t === "line") { g.beginPath(); g.moveTo(it.x, it.y); g.lineTo(it.x + it.w, it.y + it.h); g.stroke(); }
     else if (it.t === "shape" && isSticker(it.shape)) {
       const x = Math.min(it.x, it.x + it.w), y = Math.min(it.y, it.y + it.h), w = Math.abs(it.w), h = Math.abs(it.h);
       g.beginPath();
@@ -307,7 +309,9 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     for (let k = items.length - 1; k >= 0; k--) {
       const it = items[k]; if (!only(it, k)) continue;
       if (it.t === "pen" && it.pts?.length) { const p = it.pts; if (p.some((q, n) => segDist(x, y, q[0], q[1], (p[n + 1] ?? q)[0], (p[n + 1] ?? q)[1]) < tol)) return k; continue; }
-      if (it.t === "arrow") { if (segDist(x, y, it.x, it.y, it.x + it.w, it.y + it.h) < tol) return k; continue; }
+      if (it.t === "ellipse") { const rx = Math.abs(it.w) / 2, ry = Math.abs(it.h) / 2, nx = (x - (it.x + it.w / 2)) / (rx || 1), ny = (y - (it.y + it.h / 2)) / (ry || 1);
+        if (Math.abs(Math.hypot(nx, ny) - 1) * Math.min(rx, ry) < tol) return k; continue; }   // near the outline
+      if (it.t === "arrow" || it.t === "line") { if (segDist(x, y, it.x, it.y, it.x + it.w, it.y + it.h) < tol) return k; continue; }
       if (it.t === "box") { const [a, b, c2, d] = [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]];
         if ([[a, b], [b, c2], [c2, d], [d, a]].some(([p, q]) => segDist(x, y, p[0], p[1], q[0], q[1]) < tol)) return k; continue; }
       const b = box(it, g); if (x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6) return k;
@@ -436,15 +440,15 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const shut = (e: Event) => { if (!(e.target as Element)?.closest?.(".mk-pop-wrap")) setMenu(null); };
     W.document.addEventListener("pointerdown", shut); return () => W.document.removeEventListener("pointerdown", shut);
   }, [menu, W]);
-  const wide = stageSize.w >= 980;   // the marks lie open in the toolbar on a wide editor, fold into a menu on a narrow one
+  const wide = stageSize.w >= 980;   // a wide editor spells out "Text background"
+  /** Symbols (filled shapes + stickers) always live in one drop-down: click to stamp, drag to size. */
   const MARKS: { id: string; label: string; glyph: string; testid: string; on: boolean; pick: () => void }[] = [
-    { id: "box", label: "Rectangle", glyph: "▭", testid: "mk-mark-box", on: tool === "box", pick: () => setTool("box") },
     ...SHAPES.map(m => ({ id: m.k, label: m.label, glyph: m.glyph, testid: `mk-shape-${m.k}`, on: tool === "shape" && shape === m.k, pick: () => { setTool("shape"); setShape(m.k); } })),
     ...STICKERS.map(m => ({ id: m.k, label: m.label, glyph: m.glyph, testid: `mk-sticker-${m.k}`, on: tool === "sticker" && sticker === m.k, pick: () => { setTool("sticker"); setSticker(m.k); } })),
   ];
   const markOn = MARKS.find(m => m.on);
-  const lastMark = MARKS.find(m => m.id === shape) ?? MARKS[1];
-  const markBtns = MARKS.map(m => <Btn key={m.testid} size="sm" className="srv-tool mk-shape" pressed={m.on} aria-label={m.label} title={m.label} data-testid={m.testid} onClick={() => { m.pick(); if (!wide) setMenu(null); }}>{m.glyph}</Btn>);
+  const lastMark = MARKS.find(m => m.id === shape) ?? MARKS[0];
+  const markBtns = MARKS.map((m, n) => <Btn key={m.testid} size="sm" className={`srv-tool mk-shape${n === SHAPES.length ? " mk-gap" : ""}`} style={{ "--i": n } as React.CSSProperties} pressed={m.on} aria-label={m.label} title={m.label} data-testid={m.testid} onClick={() => { m.pick(); setMenu(null); }}>{m.glyph}</Btn>);
   const initialsBox = tool === "sticker" && <input className="mk-initials" type="text" maxLength={4} size={5} aria-label="Initials on stickers" data-testid="mk-initials" placeholder="Initials" title="Your initials, added beside each sticker (leave empty for none)" value={initials} onChange={e => setInitials(e.target.value)} />;
   const cursorIcon = <svg width="13" height="15" viewBox="0 0 13 15" aria-hidden="true"><path d="M1 1v11.5l3-2.8 2 4.3 2-.9-2-4.2h4.2z" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" /></svg>;
   const removeSpace = () => { if (pad.l || pad.t) storeItems(v => shiftAll(itemsAtPad(v, pad), -pad.l, -pad.t), true); scrollGoal.current = null; setPad(NOPAD); setRoom(NOPAD); setCanvasScale(null); };
@@ -478,13 +482,13 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const textBackground = items[sel]?.t === "text" ? items[sel].background ?? (items[sel].tip ? items[sel].color : "none") : background;
   const ed = <div className="srv-ed" data-testid="srv-editor">
     <div className="srv-bar" role="toolbar" aria-label="Markup tools">
-      {T("select", "Select, move, resize", cursorIcon)}{T("arrow", "Arrow", "➚")}
+      {T("select", "Select, move, resize", cursorIcon)}{T("arrow", "Arrow", "➚")}{T("line", "Line", "╱")}
+      <Btn size="sm" variant="secondary" className="srv-tool" pressed={tool === "box"} aria-label="Rectangle" title="Rectangle" data-testid="mk-mark-box" onClick={() => setTool("box")}>▭</Btn>
+      <Btn size="sm" variant="secondary" className="srv-tool" pressed={tool === "ellipse"} aria-label="Circle" title="Circle (outline): drag to size" data-testid="mk-mark-ellipse" onClick={() => setTool("ellipse")}>◯</Btn>
       <Btn size="sm" pressed={tool === "label"} data-testid="mk-label" title="Label with its own arrow: click what you point at, then type" onClick={() => setTool("label")}>+ Label</Btn>
       {T("text", "Text label", "T")}{T("pen", "Pen", "✎")}
-      {wide ? <span className="mk-shapes" role="group" aria-label="Shapes and stickers">{markBtns}</span>
-        : <span className="mk-pop-wrap"><Btn size="sm" className="srv-tool" pressed={!!markOn} aria-label="Shapes" aria-expanded={menu === "marks"} data-testid="mk-shapes" title="Rectangle, shapes and stickers: click to stamp, drag to size"
-            onClick={() => { if (!markOn) lastMark.pick(); setMenu(m => (m === "marks" ? null : "marks")); }}>{(markOn ?? lastMark).glyph} ▾</Btn>
-          {menu === "marks" && <span className="mk-pop" role="group" aria-label="Shapes and stickers">{markBtns}</span>}</span>}
+      <span className="mk-pop-wrap"><Btn size="sm" className="srv-tool" pressed={!!markOn} aria-label="Symbols" aria-expanded={menu === "marks"} data-testid="mk-shapes" title="Symbols: shapes and stickers (click to stamp, drag to size)"
+          onClick={() => { if (!markOn) lastMark.pick(); setMenu(m => (m === "marks" ? null : "marks")); }}>{(markOn ?? lastMark).glyph} Symbols <span className="mk-caret">▾</span></Btn></span>
       {initialsBox}
       {T("erase", "Eraser: click or drag across marks to remove them", "⌫")}
       <span className="mk-pop-wrap"><Btn size="sm" className="mk-colorpill" aria-label="Drawing color" aria-expanded={menu === "color"} data-testid="mk-color" title="Drawing color" onClick={() => setMenu(m => (m === "color" ? null : "color"))}><span className="mk-swatch" style={{ background: color }} /> ▾</Btn>
@@ -509,6 +513,10 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       {padded && <Btn size="sm" variant="ghost" onClick={removeSpace}>Remove space</Btn>}
       <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>
       <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span>
+      {/* the Symbols drawer: slides down under the toolbar over the canvas (an overlay, so the canvas never jumps when it closes) */}
+      <div className={`mk-drawer mk-pop-wrap${menu === "marks" ? " open" : ""}`} role="group" aria-label="Symbols" aria-hidden={menu !== "marks"} inert={menu !== "marks"} data-testid="mk-drawer">
+        <div className="mk-drawer-in">{markBtns}</div>
+      </div>
     </div>
     <div className="srv-stage" ref={stage} aria-label="Markup canvas and surrounding workspace" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={dbl}
       onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addImage(e.dataTransfer.files[0], at(e)); }} onPointerLeave={() => { hover.current = null; }}

@@ -61,6 +61,22 @@ describe("MarkupEditor workspace and text backgrounds", () => {
     expect(canvas().width).toBe(640 + padding.r);
     const flat = await flattenMarkup("x", seen, padding); expect(flat.width).toBe(canvas().width); expect(flat.height).toBe(canvas().height);
   });
+  it("draws a line and an outlined circle; symbols sit in a drawer that opens from the Symbols button and closes on a pick", async () => {
+    await mount();
+    for (const [id, t] of [["Line", "line"], ["Circle", "ellipse"]] as const) {
+      await act(async () => { screen.getByRole("button", { name: id }).click(); });
+      fireEvent.pointerDown(canvas(), { clientX: 100, clientY: 100, pointerId: 1 });
+      fireEvent.pointerMove(canvas().parentElement!, { clientX: 180, clientY: 160, pointerId: 1 });
+      fireEvent.pointerUp(canvas().parentElement!, { pointerId: 1 });
+      expect(seen[seen.length - 1]).toMatchObject({ t, w: 80, h: 60 });
+    }
+    const drawer = screen.getByTestId("mk-drawer");
+    expect(drawer.classList.contains("open")).toBe(false);
+    await act(async () => { screen.getByTestId("mk-shapes").click(); });
+    expect(drawer.classList.contains("open")).toBe(true);
+    await act(async () => { screen.getByTestId("mk-sticker-check").click(); });
+    expect(drawer.classList.contains("open")).toBe(false);
+  });
   it("expands left and top, moves every existing arrow tip with the image, and keeps drag coordinates stable", async () => {
     await mount();
     fireEvent.pointerDown(canvas(), { clientX: 100, clientY: 100, pointerId: 1 });
