@@ -11,6 +11,8 @@ images, and the clipboard permission sticks, so it opens with the picture on you
 - `src/core/`: the editor and the app. **Synced into the SUPER Data Compendium** (`aso-super-insitu-atlas` `web/src/markup/core/`)
   by its `tools/markup_sync.ps1` (work PC: opens the sync PR; its nightly super2 job `deploy/markup_drift.sh` DMs when the copies differ). Core imports only React, its own files
   and `../ui` (guard `src/core/selfcontained.test.ts`).
+- `src/core/live.ts`: the live layer: `MarkupEditor live={...}` draws marks over a host's live content (interactive chart) instead of a picture, stores them in the
+  content's units (data / pinned to anchors such as ROIs), Interact tool passes the pointer through, `api` + `onContext` serve the host's own menus, `flattenLive` exports.
 - `src/ui.tsx`: this repo's buttons / file input / clipboard helpers (the Compendium has its own `ui.ts` with the same exports).
 - `src/main.tsx`, `src/base.css`, `index.html`, `public/` (manifest, icons, service worker): the hosted app.
 
