@@ -514,7 +514,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>
       <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span>
       {/* the Symbols drawer: slides down under the toolbar over the canvas (an overlay, so the canvas never jumps when it closes) */}
-      <div className={`mk-drawer mk-pop-wrap${menu === "marks" ? " open" : ""}`} role="group" aria-label="Symbols" aria-hidden={menu !== "marks"} inert={menu !== "marks"} data-testid="mk-drawer">
+      <div className={`mk-drawer mk-pop-wrap${menu === "marks" ? " open" : ""}`} role="group" aria-label="Symbol choices" aria-hidden={menu !== "marks"} inert={menu !== "marks"} data-testid="mk-drawer">
         <div className="mk-drawer-in">{markBtns}</div>
       </div>
     </div>
