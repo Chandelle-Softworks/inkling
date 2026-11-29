@@ -155,11 +155,12 @@ export const itemsAtPad = (items: Item[], pad: Pick<Pad, "l" | "t">): Item[] => 
   return origin ? shiftAll([it], pad.l - origin[0], pad.t - origin[1])[0] : { ...it, canvasOrigin: [pad.l, pad.t] };
 });
 
-export function MarkupEditor({ img, items: storedItems, setItems: storeItems, onRedo, onUndo, pad, setPad, active, onCopy, hint = true, textPx, popOut = true, textBg = "none", fit }: { img: string; items: Item[]; setItems: (f: (x: Item[]) => Item[], keep?: boolean) => void;
+export function MarkupEditor({ img, items: storedItems, setItems: storeItems, onRedo, onUndo, pad, setPad, active, onCopy, hint = true, textPx, popOut = true, textBg = "none", fit, viewOnly = false }: { img: string; items: Item[]; setItems: (f: (x: Item[]) => Item[], keep?: boolean) => void;
   onRedo: () => void; onUndo: () => void; pad: Pad; setPad: (p: Pad) => void; active: boolean; onCopy?: () => void; hint?: boolean; textPx?: number; popOut?: boolean;
   /** New text boxes' background: "none" (the site) or a color (the Markup app: white plate + border in the text color). */ textBg?: string;
   /** The Markup app: the canvas always crops to its content, live (shrinks and grows): "marks" = only the marks (a blank page), "picture" = the picture
-   *  plus any marks outside it. Off on the site (+ space there instead). */ fit?: "marks" | "picture" }) {
+   *  plus any marks outside it. Off on the site (+ space there instead). */ fit?: "marks" | "picture";
+  /** View only (off by default; a host turns it on): the picture and its marks with zoom / Fit / copy, no drawing tools, no edits. */ viewOnly?: boolean }) {
   const items = itemsAtPad(storedItems, pad);
   const cv = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -245,14 +246,14 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   }, [fit, base, storedItems, fitTick, tx, room]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z while the editor is open (never while typing in a field)
   useEffect(() => {
-    if (!active) return;
+    if (!active || viewOnly) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName || "")) return;
       const k = e.key.toLowerCase();
       if (k === "z" && !e.shiftKey) { e.preventDefault(); setSel(-1); onUndo(); } else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); setSel(-1); onRedo(); }
     };
     W.addEventListener("keydown", onKey); return () => W.removeEventListener("keydown", onKey);
-  }, [active, onUndo, onRedo, W]);
+  }, [active, viewOnly, onUndo, onRedo, W]);
   const at = (e: { clientX: number; clientY: number }) => { const p = projection.current; if (p) return [p.x + (e.clientX - p.clientX) * p.k, p.y + (e.clientY - p.clientY) * p.k] as [number, number]; const c = cv.current!, r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height] as [number, number]; };
   const lw = Math.max(3, (base?.naturalWidth || 900) / 300);
   const th = textPx ?? lw * 9;   // text height in canvas px (the site: 9 x the line width; the Markup app passes 12 pt)
@@ -299,7 +300,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   };
   useEffect(() => {
     if (!active) return;
-    const onPaste = (e: ClipboardEvent) => { const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith("image/")); if (f) { e.preventDefault(); addImage(f); } };
+    const onPaste = (e: ClipboardEvent) => { if (viewOnly) return; const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith("image/")); if (f) { e.preventDefault(); addImage(f); } };
     W.addEventListener("paste", onPaste); return () => W.removeEventListener("paste", onPaste);
   });
   const g2 = () => { const g = cv.current?.getContext("2d") ?? null; if (g) g.font = `bold ${th}px Roboto, sans-serif`; return g; };
@@ -493,8 +494,8 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   view.current = { displayScale, fitScale };
   const textBackground = items[sel]?.t === "text" ? items[sel].background ?? (items[sel].tip ? items[sel].color : "none") : background;
   const ed = <div className="srv-ed" data-testid="srv-editor">
-    <div className="srv-bar" role="toolbar" aria-label="Markup tools">
-      {T("select", "Select, move, resize", cursorIcon)}
+    <div className="srv-bar" role="toolbar" aria-label={viewOnly ? "View tools" : "Markup tools"}>
+      {!viewOnly && <>{T("select", "Select, move, resize", cursorIcon)}
       {T("label", "Comment: click what you point at, then type (it gets its own arrow)", commentIcon, "mk-label")}
       {T("text", "Text label", "T")}
       <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!drawOn} aria-label="Shapes" aria-expanded={menu === "shapes"} data-testid="mk-draws" title="Shapes: arrow, line, rectangle, circle (drag to draw)"
@@ -514,7 +515,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
         {/* Color carries its own swatch: the first click turns the background on, a click while it's on opens the color picker */}
         <span className="mk-bgpick">
           <Btn size="sm" pressed={textBackground !== "none"} aria-label="Color" title={textBackground !== "none" ? "Pick the text background color" : "Give text boxes a background color"}
-            onClick={() => { if ((items[sel]?.t === "text" ? items[sel].background ?? "none" : background) !== "none") { bgInput.current?.click(); return; }   // a set color: pick another (a label's default tint isn't one) setBackground(backgroundColor); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: backgroundColor } : it)); }}>
+            onClick={() => { if ((items[sel]?.t === "text" ? items[sel].background ?? "none" : background) !== "none") { bgInput.current?.click(); return; } /* a set color: pick another (a label's default tint isn't one) */ setBackground(backgroundColor); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: backgroundColor } : it)); }}>
             Color <span className="mk-swatch" style={{ background: /^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor }} /></Btn>
           <input ref={bgInput} type="color" className="mk-bginput" tabIndex={-1} aria-label="Text background color" value={/^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor}
             onChange={e => { const bg = e.target.value; setBackground(bg); setBackgroundColor(bg); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: bg } : it)); }} /></span>
@@ -523,26 +524,26 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       <Btn size="sm" variant="ghost" icon="undo" label="Undo (Ctrl+Z)" data-testid="srv-undo" onClick={() => { setSel(-1); onUndo(); }} />
       <Btn size="sm" variant="ghost" icon="redo" label="Redo (Ctrl+Y or Ctrl+Shift+Z)" data-testid="srv-redo" onClick={() => { setSel(-1); onRedo(); }} />
       <Btn size="sm" variant="ghost" icon="trash" label="Delete selected" disabled={sel < 0} onClick={del} />
-      <span className="srv-sep" />
+      <span className="srv-sep" /></>}
       <Btn size="sm" variant="ghost" pressed={!zoom && !canvasScale} onClick={() => { scrollGoal.current = null; stage.current?.scrollTo?.(0, 0); setZoom(0); setCanvasScale(null); }}>Fit</Btn>
       <Btn size="sm" variant="ghost" icon="minus" label="Zoom out" onClick={() => { setCanvasScale(null); setZoom(z => Math.max(0.25, (z || 1) / 1.25)); }} />
       <Btn size="sm" variant="ghost" icon="plus" label="Zoom in" onClick={() => { setCanvasScale(null); setZoom(z => Math.min(4, (z || 1) * 1.25)); }} />
-      {padded && <Btn size="sm" variant="ghost" onClick={removeSpace}>Remove space</Btn>}
-      <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>
+      {!viewOnly && padded && <Btn size="sm" variant="ghost" onClick={removeSpace}>Remove space</Btn>}
+      {!viewOnly && <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>}
       <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span>
       {/* the Symbols drawer: slides down under the toolbar over the canvas (an overlay, so the canvas never jumps when it closes) */}
       {/* (not .mk-pop-wrap: that class's position: relative / inline-flex kept the drawer in the toolbar row) */}
-      <div className={`mk-drawer${menu === "shapes" || menu === "marks" ? " open" : ""}`} role="group" aria-label={drawer === "shapes" ? "Shape choices" : "Symbol choices"} aria-hidden={menu !== drawer} inert={menu !== drawer} data-testid="mk-drawer">
+      {!viewOnly && <div className={`mk-drawer${menu === "shapes" || menu === "marks" ? " open" : ""}`} role="group" aria-label={drawer === "shapes" ? "Shape choices" : "Symbol choices"} aria-hidden={menu !== drawer} inert={menu !== drawer} data-testid="mk-drawer">
         <div className="mk-drawer-in">{drawer === "shapes" ? drawerBtns(DRAWS) : drawerBtns(MARKS, SHAPES.length)}</div>
-      </div>
+      </div>}
     </div>
-    <div className="srv-stage" ref={stage} aria-label="Markup canvas and surrounding workspace" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={dbl}
-      onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addImage(e.dataTransfer.files[0], at(e)); }} onPointerLeave={() => { hover.current = null; }}
-      tabIndex={0} onKeyDown={e => { if (!tx && (e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); del(); } }}>
+    <div className="srv-stage" ref={stage} aria-label={viewOnly ? "Picture (view only)" : "Markup canvas and surrounding workspace"} onPointerDown={viewOnly ? undefined : down} onPointerMove={viewOnly ? undefined : move} onPointerUp={viewOnly ? undefined : up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={viewOnly ? undefined : dbl}
+      onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!viewOnly) addImage(e.dataTransfer.files[0], at(e)); }} onPointerLeave={() => { hover.current = null; }}
+      tabIndex={0} onKeyDown={e => { if (!viewOnly && !tx && (e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); del(); } }}>
       <div className="srv-workspace" style={{ width: Math.max(stageSize.w + pad.l * displayScale, canvasW * displayScale + 144), height: Math.max(stageSize.h + pad.t * displayScale, canvasH * displayScale + 144) }}>
-        <canvas ref={cv} className={`srv-cv t-${tool}`} style={{ width: canvasW * displayScale, maxWidth: "none" }} />
+        <canvas ref={cv} className={`srv-cv ${viewOnly ? "t-view" : `t-${tool}`}`} style={{ width: canvasW * displayScale, maxWidth: "none" }} />
         {/* expand the canvas: an arrow on each side adds white space there (room for comments) */}
-        {SIDES.map(([sd, name]) => { const cw = canvasW * displayScale, ch = canvasH * displayScale;
+        {!viewOnly && SIDES.map(([sd, name]) => { const cw = canvasW * displayScale, ch = canvasH * displayScale;
           const pos = sd === "t" ? { left: 72 + cw / 2 - 13, top: 72 - 32 } : sd === "b" ? { left: 72 + cw / 2 - 13, top: 72 + ch + 6 } : sd === "l" ? { left: 72 - 32, top: 72 + ch / 2 - 13 } : { left: 72 + cw + 6, top: 72 + ch / 2 - 13 };
           return <button key={sd} type="button" className="mk-grow" style={pos} data-testid={`srv-space-${sd}`} aria-label={`Add space: ${name}`} title={`Add white space on the ${name.toLowerCase()}`}
             onPointerDown={e => e.stopPropagation()} onClick={() => grow(sd)}>{{ t: "↑", r: "→", b: "↓", l: "←" }[sd]}</button>; })}
@@ -551,7 +552,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
         style={{ left: tx.left, top: tx.top, width: tx.w, color }} onChange={e => setTx({ ...tx, val: e.target.value })}
         onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTx(null); } }} onBlur={commitText} />}
     </div>
-    {hint && <p className="sub2 srv-hint">Draw anywhere in the surrounding workspace; the canvas grows to include your marks. Paste (Ctrl+V) or drop an image to add a layer. Text: click and type (Ctrl+Enter places it, Esc cancels); double-click to edit. Select a text box to change its background color or choose None. A Comment keeps its arrow on the same spot when you move the text.</p>}
+    {hint && !viewOnly && <p className="sub2 srv-hint">Draw anywhere in the surrounding workspace; the canvas grows to include your marks. Paste (Ctrl+V) or drop an image to add a layer. Text: click and type (Ctrl+Enter places it, Esc cancels); double-click to edit. Select a text box to change its background color or choose None. A Comment keeps its arrow on the same spot when you move the text.</p>}
   </div>;
   if (!pop) return ed;
   return <>

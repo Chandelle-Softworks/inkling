@@ -11,6 +11,7 @@
 .srv-cv { display: block; width: 100%; max-width: 100%; height: auto; touch-action: none; cursor: crosshair; }
 .srv-cv:not([style]) { width: auto; max-height: 46vh; margin: 0 auto; }   /* unzoomed: cap the figure (Josiah 2026-11-13, "absolutely massive"); zoom sets an inline width */
 .srv-cv.t-select { cursor: move; }
+.srv-cv.t-view, .mk-viewonly { cursor: default; }
 .srv-cv.t-text { cursor: text; }
 .srv-hint { margin: 6px 0 0; }
 /* white space around the figure + the inline text box */

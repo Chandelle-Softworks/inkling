@@ -44,7 +44,8 @@ async function clipAllowed(): Promise<boolean> {
   try { return (await navigator.permissions?.query({ name: "clipboard-read" as PermissionName }))?.state === "granted"; } catch { return false; }
 }
 
-export function MarkupApp() {
+/** viewOnly (off by default): a host can open the app to look at a picture and its marks without the drawing tools. */
+export function MarkupApp({ viewOnly = false }: { viewOnly?: boolean } = {}) {
   const [doc, setDoc] = useState<Doc>(() => fresh(blankPage(), true));
   const [msg, setMsg] = useState("");
   const [border, setBorderState] = useState(() => { try { return localStorage.getItem("markup.border") !== "0"; } catch { return true; } });
@@ -129,7 +130,7 @@ export function MarkupApp() {
       <span className="mka-msg" role="status">{msg}</span>
     </div>
     <div className="mka-ed">
-      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active onCopy={copy} textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} />
+      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active onCopy={copy} textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} />
     </div>
   </div>;
 }
