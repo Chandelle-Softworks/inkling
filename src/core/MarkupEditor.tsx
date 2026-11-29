@@ -546,7 +546,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
         style={{ left: tx.left, top: tx.top, width: tx.w, color }} onChange={e => setTx({ ...tx, val: e.target.value })}
         onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTx(null); } }} onBlur={commitText} />}
     </div>
-    {hint && <p className="sub2 srv-hint">Draw anywhere in the surrounding workspace; the canvas grows to include your marks. Paste (Ctrl+V) or drop an image to add a layer. Text: click and type (Ctrl+Enter places it, Esc cancels); double-click to edit. Select a text box to change its background color or choose None. + Label keeps its arrow on the same spot when you move the text.</p>}
+    {hint && <p className="sub2 srv-hint">Draw anywhere in the surrounding workspace; the canvas grows to include your marks. Paste (Ctrl+V) or drop an image to add a layer. Text: click and type (Ctrl+Enter places it, Esc cancels); double-click to edit. Select a text box to change its background color or choose None. A Comment keeps its arrow on the same spot when you move the text.</p>}
   </div>;
   if (!pop) return ed;
   return <>
