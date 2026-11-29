@@ -142,7 +142,7 @@ describe("MarkupEditor Shapes tool", () => {
 
   it("a click with the Shapes tool stamps one filled star in the picked color, centred on the click at the default size", async () => {
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Symbols" }));
     fireEvent.click(screen.getByRole("button", { name: "Drawing color" }));
     fireEvent.click(screen.getByRole("button", { name: "#2e9e44" }));
     await at("pointerDown", 300, 200); await at("pointerUp", 300, 200);
@@ -156,7 +156,7 @@ describe("MarkupEditor Shapes tool", () => {
 
   it("another shape in the picker is stamped, and a drag sizes it", async () => {
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Symbols" }));
     fireEvent.click(screen.getByRole("button", { name: "Triangle" }));
     await at("pointerDown", 100, 100); await at("pointerMove", 160, 140); await at("pointerUp", 160, 140);
     expect(seen).toHaveLength(1);
@@ -165,7 +165,7 @@ describe("MarkupEditor Shapes tool", () => {
 
   it("a shape dragged up and left is stored with a positive box, so its resize handle sits on the corner it shows", async () => {
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Symbols" }));
     await at("pointerDown", 200, 200); await at("pointerMove", 150, 170); await at("pointerUp", 150, 170);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ t: "shape", x: 150, y: 150, w: 50, h: 50 });
@@ -173,7 +173,7 @@ describe("MarkupEditor Shapes tool", () => {
 
   it("Select picks a stamped shape and moves it, Delete selected removes it", async () => {
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Symbols" }));
     await at("pointerDown", 300, 200); await at("pointerUp", 300, 200);
     const x0 = seen[0].x, y0 = seen[0].y;
     fireEvent.click(screen.getByRole("button", { name: "Select, move, resize" }));

@@ -13,7 +13,7 @@ beforeEach(() => {
 describe("MarkupApp", () => {
   it("opens blank with every editor tool and the copy / save buttons", async () => {
     render(<MarkupApp />);
-    for (const l of ["Arrow", "Shapes", "Pen", "Text label", "Select, move, resize", "Drawing color"]) expect(screen.getByLabelText(l)).toBeTruthy();
+    for (const l of ["Arrow", "Line", "Rectangle", "Circle", "Symbols", "Pen", "Text label", "Select, move, resize", "Drawing color"]) expect(screen.getByLabelText(l)).toBeTruthy();
     expect(screen.getByTestId("mk-label")).toBeTruthy();
     expect(screen.getByTestId("srv-undo")).toBeTruthy();
     expect(screen.getByTestId("srv-redo")).toBeTruthy();
