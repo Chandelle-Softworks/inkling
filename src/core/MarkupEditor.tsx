@@ -287,10 +287,11 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     }
     itemsRef.current = next; storeItems(() => next, keep);
   };
-  const addImage = (f: File | null | undefined) => {
+  const hover = useRef<[number, number] | null>(null);   // the pointer over the canvas (canvas px): pasted / dropped images land centered on it
+  const addImage = (f: File | null | undefined, p: [number, number] | null = hover.current) => {
     if (!f || !f.type.startsWith("image/")) return;
-    const im = new Image(); im.onload = () => { const W = cv.current?.width || 900, s = Math.min(1, (W * 0.45) / im.naturalWidth);
-      setItems(x => [...x, { t: "img", x: 20, y: 20, w: im.naturalWidth * s, h: im.naturalHeight * s, color, el: im }]); setTool("select"); };
+    const im = new Image(); im.onload = () => { const W = cv.current?.width || 900, s = Math.min(1, (W * 0.45) / im.naturalWidth), w = im.naturalWidth * s, h = im.naturalHeight * s;
+      setItems(x => [...x, { t: "img", x: p ? p[0] - w / 2 : 20, y: p ? p[1] - h / 2 : 20, w, h, color, el: im }]); setTool("select"); };
     im.src = URL.createObjectURL(f);
   };
   useEffect(() => {
@@ -376,6 +377,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     made.current = [...made.current.filter(m => Date.now() - m.t < 600), { i: items.length, t: Date.now() }];
   };
   const move = (e: React.PointerEvent) => {
+    hover.current = at(e);
     const d = drag.current;
     if (!d) { const c = cv.current; if (c && tool !== "select" && tool !== "erase" && tool !== "label") { const [hx, hy] = at(e); c.style.cursor = !e.shiftKey && sameKindAt(hx, hy) >= 0 ? "not-allowed" : ""; } return; }
     const [x, y] = at(e);
@@ -491,7 +493,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       {padded && <Btn size="sm" variant="ghost" onClick={() => { if (pad.l || pad.t) storeItems(v => shiftAll(itemsAtPad(v, pad), -pad.l, -pad.t), true); scrollGoal.current = null; setPad(NOPAD); setRoom(NOPAD); setCanvasScale(null); }}>Remove space</Btn>}
     </div>
     <div className="srv-stage" ref={stage} aria-label="Markup canvas and surrounding workspace" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={dbl}
-      onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addImage(e.dataTransfer.files[0]); }}
+      onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addImage(e.dataTransfer.files[0], at(e)); }} onPointerLeave={() => { hover.current = null; }}
       tabIndex={0} onKeyDown={e => { if (!tx && (e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); del(); } }}>
       <div className="srv-workspace" style={{ width: Math.max(stageSize.w + pad.l * displayScale, canvasW * displayScale + 144), height: Math.max(stageSize.h + pad.t * displayScale, canvasH * displayScale + 144) }}>
         <canvas ref={cv} className={`srv-cv t-${tool}`} style={{ width: canvasW * displayScale, maxWidth: "none" }} />
