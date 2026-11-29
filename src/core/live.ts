@@ -12,7 +12,7 @@ import type { Item } from "./types";
 
 export type XY = [number, number];
 export interface Live {
-  /** the live content, drawn under the marks at w x h css px */
+  /** the live content, drawn under the marks; w x h = its own units (an SVG's viewBox): the marks canvas is stretched over the content box
   node: ReactNode; w: number; h: number;
   /** data <-> css px of the content box (a chart's scales); identity when absent */
   toPx?: (p: XY) => XY; toData?: (p: XY) => XY;

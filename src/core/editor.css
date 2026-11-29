@@ -16,7 +16,7 @@
 .srv-stage.mk-live { height: auto; min-height: 0; max-height: none; overflow: visible; background: var(--panel, #fff); }
 .mk-live .srv-workspace { position: relative; padding: 0; }
 .mk-live-node { position: relative; }
-.mk-live .srv-cv { position: absolute; left: 0; top: 0; background: transparent; box-shadow: none; }
+.mk-live .srv-cv { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; box-shadow: none; }   /* stretched over the content: canvas px = the content's own units (an SVG viewBox), whatever its css size */
 .srv-cv[data-pass] { pointer-events: none; }
 /* the film strip along the bottom: the host's pictures, oldest/first left; the shown one ringed */
 .mk-film { display: flex; gap: 6px; padding: 6px; overflow-x: auto; border: 1px solid var(--line, #d8dee8); border-top: none; border-radius: 0 0 10px 10px; background: var(--panel2, #f3f5f9); }
