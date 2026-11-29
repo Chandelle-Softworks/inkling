@@ -61,6 +61,22 @@ describe("MarkupEditor workspace and text backgrounds", () => {
     expect(canvas().width).toBe(640 + padding.r);
     const flat = await flattenMarkup("x", seen, padding); expect(flat.width).toBe(canvas().width); expect(flat.height).toBe(canvas().height);
   });
+  it("draws a line and an outlined circle; symbols sit in a drawer that opens from the Symbols button and closes on a pick", async () => {
+    await mount();
+    for (const [id, t] of [["Line", "line"], ["Circle", "ellipse"]] as const) {
+      await act(async () => { screen.getByRole("button", { name: id }).click(); });
+      fireEvent.pointerDown(canvas(), { clientX: 100, clientY: 100, pointerId: 1 });
+      fireEvent.pointerMove(canvas().parentElement!, { clientX: 180, clientY: 160, pointerId: 1 });
+      fireEvent.pointerUp(canvas().parentElement!, { pointerId: 1 });
+      expect(seen[seen.length - 1]).toMatchObject({ t, w: 80, h: 60 });
+    }
+    const drawer = screen.getByTestId("mk-drawer");
+    expect(drawer.classList.contains("open")).toBe(false);
+    await act(async () => { screen.getByTestId("mk-shapes").click(); });
+    expect(drawer.classList.contains("open")).toBe(true);
+    await act(async () => { screen.getByTestId("mk-sticker-check").click(); });
+    expect(drawer.classList.contains("open")).toBe(false);
+  });
   it("expands left and top, moves every existing arrow tip with the image, and keeps drag coordinates stable", async () => {
     await mount();
     fireEvent.pointerDown(canvas(), { clientX: 100, clientY: 100, pointerId: 1 });
@@ -126,7 +142,7 @@ describe("MarkupEditor Shapes tool", () => {
 
   it("a click with the Shapes tool stamps one filled star in the picked color, centred on the click at the default size", async () => {
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Symbols" }));
     fireEvent.click(screen.getByRole("button", { name: "Drawing color" }));
     fireEvent.click(screen.getByRole("button", { name: "#2e9e44" }));
     await at("pointerDown", 300, 200); await at("pointerUp", 300, 200);
@@ -140,7 +156,7 @@ describe("MarkupEditor Shapes tool", () => {
 
   it("another shape in the picker is stamped, and a drag sizes it", async () => {
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Symbols" }));
     fireEvent.click(screen.getByRole("button", { name: "Triangle" }));
     await at("pointerDown", 100, 100); await at("pointerMove", 160, 140); await at("pointerUp", 160, 140);
     expect(seen).toHaveLength(1);
@@ -149,7 +165,7 @@ describe("MarkupEditor Shapes tool", () => {
 
   it("a shape dragged up and left is stored with a positive box, so its resize handle sits on the corner it shows", async () => {
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Symbols" }));
     await at("pointerDown", 200, 200); await at("pointerMove", 150, 170); await at("pointerUp", 150, 170);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ t: "shape", x: 150, y: 150, w: 50, h: 50 });
@@ -157,7 +173,7 @@ describe("MarkupEditor Shapes tool", () => {
 
   it("Select picks a stamped shape and moves it, Delete selected removes it", async () => {
     await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Symbols" }));
     await at("pointerDown", 300, 200); await at("pointerUp", 300, 200);
     const x0 = seen[0].x, y0 = seen[0].y;
     fireEvent.click(screen.getByRole("button", { name: "Select, move, resize" }));

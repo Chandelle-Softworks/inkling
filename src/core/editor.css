@@ -21,8 +21,22 @@
   border: 2px solid var(--accent); border-radius: 6px; background: rgba(255,255,255,.96); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 /* MarkupEditor.tsx: the five color dots + any color */
 .mk-dots { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px }
-.mk-shapes { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px; border-left: 1px solid var(--line); border-right: 1px solid var(--line) }
-.mk-shape { width: 26px; height: 26px; font-size: 14px }
+/* the Symbols drawer: slides down from under the toolbar, the symbols ripple in left to right */
+.srv-ed { position: relative; }
+.srv-bar { position: relative; z-index: 5; }
+.mk-drawer { position: absolute; top: 100%; left: 0; right: 0; z-index: 4; display: grid; grid-template-rows: 0fr; pointer-events: none;
+  transition: grid-template-rows .32s cubic-bezier(.2, .8, .2, 1); }
+.mk-drawer.open { grid-template-rows: 1fr; pointer-events: auto; }
+.mk-drawer-in { overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 10px; border: 0 solid var(--line, #d8dee8); border-radius: 0 0 12px 12px;
+  background: var(--panel, #fff); box-shadow: 0 10px 22px color-mix(in srgb, var(--ink, #000) 16%, transparent); opacity: 0; transform: translateY(-10px);
+  transition: opacity .22s ease, transform .32s cubic-bezier(.2, .8, .2, 1), padding .32s cubic-bezier(.2, .8, .2, 1); }
+.mk-drawer.open .mk-drawer-in { padding: 10px; border-width: 0 1px 1px; opacity: 1; transform: none; }
+.mk-shape { width: 34px; height: 34px; font-size: 17px; opacity: 0; transform: translateY(-6px) scale(.85); transition: opacity .2s ease, transform .25s cubic-bezier(.2, .8, .2, 1); }
+.mk-drawer.open .mk-shape { opacity: 1; transform: none; transition-delay: calc(var(--i, 0) * 22ms + 60ms); }
+.mk-gap { margin-left: 10px; }   /* stickers start after a small gap from the filled shapes */
+.mk-caret { display: inline-block; transition: transform .25s ease; }
+[aria-expanded="true"] > .mk-caret { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .mk-drawer, .mk-drawer-in, .mk-shape, .mk-caret { transition: none; } }
 .mk-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--card, #fff); box-shadow: 0 0 0 1px var(--line); padding: 0; cursor: pointer }
 .mk-dot.on { box-shadow: 0 0 0 2px var(--accent) }
 .mk-any { margin-left: 2px }
