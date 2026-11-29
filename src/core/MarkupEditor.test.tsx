@@ -32,6 +32,33 @@ describe("MarkupEditor view only", () => {
   });
 });
 
+describe("MarkupEditor live layer", () => {
+  it("draws over the host's live content; Interact (the default) lets the pointer through, a drawing tool stores the mark in data units", async () => {
+    let seen: Item[] = [];
+    function Host() {
+      const [items, set] = useState<Item[]>([]); seen = items;
+      return <MarkupEditor img="" items={items} setItems={f => set(f)} onUndo={() => {}} onRedo={() => {}} pad={NOPAD} setPad={() => {}} active hint={false}
+        live={{ node: <svg data-testid="chart" width={400} height={300} />, w: 400, h: 300, toPx: ([x, y]) => [x * 4, y * 4], toData: ([x, y]) => [x / 4, y / 4] }} />;
+    }
+    if (!("PointerEvent" in window)) (window as unknown as { PointerEvent: unknown }).PointerEvent = class extends MouseEvent {};
+    render(<Host />); await act(async () => {});
+    vi.spyOn(canvas(), "getBoundingClientRect").mockImplementation(() => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) }));
+    expect(screen.getByTestId("chart")).toBeTruthy();
+    expect(screen.getByTestId("mk-interact").getAttribute("aria-pressed")).toBe("true");
+    expect(canvas().hasAttribute("data-pass")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Fit" })).toBeNull();   // the content has its own zoom
+    fireEvent.pointerDown(canvas(), { clientX: 40, clientY: 40, pointerId: 1 }); fireEvent.pointerUp(canvas(), { pointerId: 1 });
+    expect(seen).toHaveLength(0);
+    await act(async () => { screen.getByTestId("mk-draws").click(); });
+    await act(async () => { screen.getByRole("button", { name: "Rectangle" }).click(); });
+    expect(canvas().hasAttribute("data-pass")).toBe(false);
+    fireEvent.pointerDown(canvas(), { clientX: 40, clientY: 40, pointerId: 1 });
+    fireEvent.pointerMove(canvas().parentElement!, { clientX: 120, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(canvas().parentElement!, { pointerId: 1 });
+    expect(seen[0]).toMatchObject({ t: "box", x: 10, y: 10, w: 20, h: 15 });
+  });
+});
+
 describe("MarkupEditor film strip", () => {
   it("shows the host's pictures along the bottom, rings the shown one, and hands a pick back", async () => {
     const onPick = vi.fn(), items = ["a", "b", "c"].map(id => ({ id, src: `data:image/png;base64,${id}`, label: `Pic ${id}` }));

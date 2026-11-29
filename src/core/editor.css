@@ -12,6 +12,12 @@
 .srv-cv:not([style]) { width: auto; max-height: 46vh; margin: 0 auto; }   /* unzoomed: cap the figure (Josiah 2026-11-13, "absolutely massive"); zoom sets an inline width */
 .srv-cv.t-select { cursor: move; }
 .srv-cv.t-view, .mk-viewonly { cursor: default; }
+/* live layer (live.ts): the host's live content in the workspace, the marks' see-through canvas on top; Interact lets the pointer through to the content */
+.srv-stage.mk-live { height: auto; min-height: 0; max-height: none; overflow: visible; background: var(--panel, #fff); }
+.mk-live .srv-workspace { position: relative; padding: 0; }
+.mk-live-node { position: relative; }
+.mk-live .srv-cv { position: absolute; left: 0; top: 0; background: transparent; box-shadow: none; }
+.srv-cv[data-pass] { pointer-events: none; }
 /* the film strip along the bottom: the host's pictures, oldest/first left; the shown one ringed */
 .mk-film { display: flex; gap: 6px; padding: 6px; overflow-x: auto; border: 1px solid var(--line, #d8dee8); border-top: none; border-radius: 0 0 10px 10px; background: var(--panel2, #f3f5f9); }
 .mk-film-pic { flex: 0 0 auto; height: 64px; padding: 2px; border: 2px solid transparent; border-radius: 6px; background: var(--panel, #fff); cursor: pointer; }
