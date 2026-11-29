@@ -1,7 +1,7 @@
 # Markup
 
-Mark up any image in the browser: arrows, lines, boxes, circles, pen, text (white plate + border by default), labels with their own arrow,
-a Symbols drawer (slides down under the toolbar) with shapes and stickers (✔ ✘ 🚫 ❓ › with optional initials; the chevron turns), an eraser, undo / redo. The page crops to what you drew.
+Mark up any image in the browser: Comment (a label with its own arrow), text (white plate + border by default), a Shapes drawer
+(arrow, line, rectangle, circle) and a Symbols drawer (filled shapes, stickers) that slide down under the toolbar, Draw (pen), eraser; every tool is the same square button (✔ ✘ 🚫 ❓ › with optional initials; the chevron turns), an eraser, undo / redo. The page crops to what you drew.
 Paste (Ctrl+V) or open a picture, mark it up, Copy or Save PNG. Everything stays in your browser.
 
 **Use it:** https://shamgar1214.github.io/markup/ · Edge: ⋯ > Apps > Install this site as an app (then "Open with > Markup" works for

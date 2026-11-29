@@ -64,7 +64,9 @@ describe("MarkupEditor workspace and text backgrounds", () => {
   it("draws a line and an outlined circle; symbols sit in a drawer that opens from the Symbols button and closes on a pick", async () => {
     await mount();
     for (const [id, t] of [["Line", "line"], ["Circle", "ellipse"]] as const) {
+      await act(async () => { screen.getByTestId("mk-draws").click(); });   // the Shapes drawer holds them
       await act(async () => { screen.getByRole("button", { name: id }).click(); });
+      expect(screen.getByTestId("mk-drawer").classList.contains("open")).toBe(false);
       fireEvent.pointerDown(canvas(), { clientX: 100, clientY: 100, pointerId: 1 });
       fireEvent.pointerMove(canvas().parentElement!, { clientX: 180, clientY: 160, pointerId: 1 });
       fireEvent.pointerUp(canvas().parentElement!, { pointerId: 1 });

@@ -1,6 +1,8 @@
 /* The markup editor (MarkupEditor.tsx; part of markup/core: owned by the Markup repo, synced in). Colors are tokens with fallbacks. */
 .srv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--line, #d8dee8); border-radius: 10px 10px 0 0; background: var(--panel2, #f3f5f9); }
-.srv-tool { min-width: 32px; min-height: 30px; font-size: 16px; }
+/* every toolbar tool: one square size and style (drop-downs carry a small caret in the corner instead of growing wider) */
+.srv-bar .srv-tool, .srv-tool { position: relative; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 34px; min-width: 34px; height: 32px; min-height: 32px; padding: 0; font-size: 16px; line-height: 1; }
+.srv-tool .mk-caret { position: absolute; right: 2px; bottom: 1px; font-size: 8px; line-height: 1; opacity: .7; }
 .srv-color input { width: 30px; height: 28px; padding: 0; border: none; background: none; cursor: pointer; }
 .srv-sep { width: 1px; height: 22px; margin: 0 4px; background: var(--line, #d8dee8); }
 .srv-up { margin-left: auto; font-size: 12.5px; color: var(--accent); cursor: pointer; }
@@ -31,11 +33,12 @@
   background: var(--panel, #fff); box-shadow: 0 10px 22px color-mix(in srgb, var(--ink, #000) 16%, transparent); opacity: 0; transform: translateY(-10px);
   transition: opacity .22s ease, transform .32s cubic-bezier(.2, .8, .2, 1), padding .32s cubic-bezier(.2, .8, .2, 1); }
 .mk-drawer.open .mk-drawer-in { padding: 10px; border-width: 0 1px 1px; opacity: 1; transform: none; }
-.mk-shape { width: 34px; height: 34px; font-size: 17px; opacity: 0; transform: translateY(-6px) scale(.85); transition: opacity .2s ease, transform .25s cubic-bezier(.2, .8, .2, 1); }
+.mk-shape { opacity: 0; transform: translateY(-6px) scale(.85); transition: opacity .2s ease, transform .25s cubic-bezier(.2, .8, .2, 1); }
 .mk-drawer.open .mk-shape { opacity: 1; transform: none; transition-delay: calc(var(--i, 0) * 22ms + 60ms); }
 .mk-gap { margin-left: 10px; }   /* stickers start after a small gap from the filled shapes */
 .mk-caret { display: inline-block; transition: transform .25s ease; }
 [aria-expanded="true"] > .mk-caret { transform: rotate(180deg); }
+.srv-tool[aria-expanded="true"] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4e8cf9) 45%, transparent); }
 @media (prefers-reduced-motion: reduce) { .mk-drawer, .mk-drawer-in, .mk-shape, .mk-caret { transition: none; } }
 .mk-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--card, #fff); box-shadow: 0 0 0 1px var(--line); padding: 0; cursor: pointer }
 .mk-dot.on { box-shadow: 0 0 0 2px var(--accent) }
@@ -49,7 +52,6 @@
 /* toolbar menus (marks, color) + the color pill + the expand-canvas arrows */
 .mk-pop-wrap { position: relative; display: inline-flex; }
 .mk-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: 240px; margin: 0; padding: 6px; border: 1px solid var(--line, #d8dee8); border-radius: 10px; background: var(--panel, #fff); box-shadow: 0 4px 14px color-mix(in srgb, var(--ink, #000) 18%, transparent); }
-.mk-colorpill { border-radius: 999px; gap: 4px; }
 .mk-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink, #000) 30%, transparent); }
 .srv-workspace { position: relative; }
 .mk-grow { position: absolute; z-index: 2; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line, #d8dee8); border-radius: 50%; background: var(--panel, #fff); color: var(--ink, #222); font: 700 14px/1 Roboto, sans-serif; cursor: pointer; opacity: .75; }
