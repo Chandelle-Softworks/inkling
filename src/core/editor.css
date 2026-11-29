@@ -11,6 +11,7 @@
 .srv-cv { display: block; width: 100%; max-width: 100%; height: auto; touch-action: none; cursor: crosshair; }
 .srv-cv:not([style]) { width: auto; max-height: 46vh; margin: 0 auto; }   /* unzoomed: cap the figure (Josiah 2026-11-13, "absolutely massive"); zoom sets an inline width */
 .srv-cv.t-select { cursor: move; }
+.srv-cv.t-view, .mk-viewonly { cursor: default; }
 .srv-cv.t-text { cursor: text; }
 .srv-hint { margin: 6px 0 0; }
 /* white space around the figure + the inline text box */
@@ -19,6 +20,9 @@
 .srv-workspace { padding: 72px; box-sizing: border-box; }
 .srv-workspace .srv-cv { margin: 0; box-shadow: 0 0 0 1px var(--line, #d8dee8); }
 .mk-background { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12.5px; }
+.mk-bgpick { position: relative; display: inline-flex; }
+.mk-bgpick .btn { gap: 6px; }
+.mk-bginput { position: absolute; left: 0; bottom: 0; width: 100%; height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }   /* hidden; the picker opens under the Color button */
 .srv-tx { position: absolute; z-index: 2; min-width: 120px; max-width: 90%; resize: both; line-height: 1.25; white-space: pre-wrap; transform: translateY(-2px); font: 700 14px Roboto, sans-serif; padding: 4px 6px;
   border: 2px solid var(--accent); border-radius: 6px; background: rgba(255,255,255,.96); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 /* MarkupEditor.tsx: the five color dots + any color */

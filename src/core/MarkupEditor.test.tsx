@@ -3,7 +3,7 @@
 // for it, or the popped-out (and the returned) editor shows a blank 300x150 canvas.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MarkupEditor, NOPAD, darker, itemsAtPad, draw, flattenMarkup } from "./MarkupEditor";
 import type { Item, Pad } from "./types";
 
@@ -16,6 +16,21 @@ afterEach(() => { (globalThis as unknown as { Image: unknown }).Image = realImag
 
 const ed = () => render(<MarkupEditor img="data:image/png;base64,x" items={[]} setItems={() => {}} onUndo={() => {}} onRedo={() => {}} pad={NOPAD} setPad={() => {}} active hint={false} />);
 const canvas = () => document.querySelector<HTMLCanvasElement>("canvas.srv-cv")!;
+
+describe("MarkupEditor view only", () => {
+  it("is off by default; turned on it shows zoom / Fit only and a press on the canvas adds nothing", async () => {
+    ed(); await act(async () => {});
+    expect(screen.getByTestId("mk-draws")).toBeTruthy();
+    cleanup();
+    const setItems = vi.fn();
+    render(<MarkupEditor img="data:image/png;base64,x" items={[]} setItems={setItems} onUndo={() => {}} onRedo={() => {}} pad={NOPAD} setPad={() => {}} active hint={false} viewOnly />);
+    await act(async () => {});
+    expect(screen.queryByTestId("mk-draws")).toBeNull(); expect(screen.queryByTestId("srv-undo")).toBeNull(); expect(screen.queryByTestId("srv-space-t")).toBeNull();
+    expect(screen.getByRole("button", { name: "Fit" })).toBeTruthy();
+    fireEvent.pointerDown(canvas(), { clientX: 100, clientY: 100, pointerId: 1 }); fireEvent.pointerUp(canvas(), { pointerId: 1 });
+    expect(setItems).not.toHaveBeenCalled();
+  });
+});
 
 describe("MarkupEditor pop-out", () => {
   it("draws the picture on the new canvas in the pop-out window and again after bringing it back", async () => {
@@ -113,6 +128,8 @@ describe("MarkupEditor workspace and text backgrounds", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Color$/ }));
     expect(seen[0].background).toBe("#ffffff");
     fireEvent.change(screen.getByLabelText("Text background color"), { target: { value: "#cceeff" } }); expect(seen[0].background).toBe("#cceeff");
+    const picker = vi.spyOn(screen.getByLabelText("Text background color") as HTMLInputElement, "click");   // the picker lives in the Color button: a click while on opens it
+    fireEvent.click(screen.getByRole("button", { name: /^Color$/ })); expect(picker).toHaveBeenCalled(); expect(seen[0].background).toBe("#cceeff");
     fireEvent.click(screen.getByRole("button", { name: "None" })); expect(seen[0].background).toBe("none");
   });
   it("renders a custom background in the shared export renderer, and none removes its fill and border", () => {
