@@ -127,6 +127,7 @@ describe("MarkupEditor Shapes tool", () => {
   it("a click with the Shapes tool stamps one filled star in the picked color, centred on the click at the default size", async () => {
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drawing color" }));
     fireEvent.click(screen.getByRole("button", { name: "#2e9e44" }));
     await at("pointerDown", 300, 200); await at("pointerUp", 300, 200);
     expect(seen).toHaveLength(1);

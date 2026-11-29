@@ -13,7 +13,7 @@ beforeEach(() => {
 describe("MarkupApp", () => {
   it("opens blank with every editor tool and the copy / save buttons", async () => {
     render(<MarkupApp />);
-    for (const l of ["Arrow", "Box", "Pen", "Text label", "Select, move, resize"]) expect(screen.getByLabelText(l)).toBeTruthy();
+    for (const l of ["Arrow", "Shapes", "Pen", "Text label", "Select, move, resize", "Drawing color"]) expect(screen.getByLabelText(l)).toBeTruthy();
     expect(screen.getByTestId("mk-label")).toBeTruthy();
     expect(screen.getByTestId("srv-undo")).toBeTruthy();
     expect(screen.getByTestId("srv-redo")).toBeTruthy();
@@ -30,8 +30,9 @@ describe("MarkupApp", () => {
     localStorage.removeItem("markup-initials");
     render(<MarkupApp />);
     expect(screen.getByRole("button", { name: "Color" }).getAttribute("aria-pressed")).toBe("true");
-    await act(async () => { screen.getByTestId("mk-stickers").click(); });
+    await act(async () => { screen.getByTestId("mk-shapes").click(); });
     for (const k of ["check", "x", "no", "question", "chevron"]) expect(screen.getByTestId(`mk-sticker-${k}`)).toBeTruthy();
+    await act(async () => { screen.getByTestId("mk-sticker-check").click(); });
     const ini = screen.getByTestId("mk-initials") as HTMLInputElement;
     await act(async () => { fireEvent.change(ini, { target: { value: "JG" } }); });
     expect(localStorage.getItem("markup-initials")).toBe("JG");
