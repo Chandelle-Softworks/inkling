@@ -155,12 +155,14 @@ export const itemsAtPad = (items: Item[], pad: Pick<Pad, "l" | "t">): Item[] => 
   return origin ? shiftAll([it], pad.l - origin[0], pad.t - origin[1])[0] : { ...it, canvasOrigin: [pad.l, pad.t] };
 });
 
-export function MarkupEditor({ img, items: storedItems, setItems: storeItems, onRedo, onUndo, pad, setPad, active, onCopy, hint = true, textPx, popOut = true, textBg = "none", fit, viewOnly = false }: { img: string; items: Item[]; setItems: (f: (x: Item[]) => Item[], keep?: boolean) => void;
+export function MarkupEditor({ img, items: storedItems, setItems: storeItems, onRedo, onUndo, pad, setPad, active, onCopy, hint = true, textPx, popOut = true, textBg = "none", fit, viewOnly = false, strip }: { img: string; items: Item[]; setItems: (f: (x: Item[]) => Item[], keep?: boolean) => void;
   onRedo: () => void; onUndo: () => void; pad: Pad; setPad: (p: Pad) => void; active: boolean; onCopy?: () => void; hint?: boolean; textPx?: number; popOut?: boolean;
   /** New text boxes' background: "none" (the site) or a color (the Markup app: white plate + border in the text color). */ textBg?: string;
   /** The Markup app: the canvas always crops to its content, live (shrinks and grows): "marks" = only the marks (a blank page), "picture" = the picture
    *  plus any marks outside it. Off on the site (+ space there instead). */ fit?: "marks" | "picture";
-  /** View only (off by default; a host turns it on): the picture and its marks with zoom / Fit / copy, no drawing tools, no edits. */ viewOnly?: boolean }) {
+  /** View only (off by default; a host turns it on): the picture and its marks with zoom / Fit / copy, no drawing tools, no edits. */ viewOnly?: boolean;
+  /** A film strip along the bottom: the host's pictures (e.g. every image in the picture's folder); picking one is the host's to show. Hidden under 2 pictures. */
+  strip?: { items: { id: string; src: string; label: string }[]; sel: string | null; onPick: (id: string) => void } }) {
   const items = itemsAtPad(storedItems, pad);
   const cv = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -552,6 +554,11 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
         style={{ left: tx.left, top: tx.top, width: tx.w, color }} onChange={e => setTx({ ...tx, val: e.target.value })}
         onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTx(null); } }} onBlur={commitText} />}
     </div>
+    {strip && strip.items.length > 1 && <div className="mk-film" role="listbox" aria-label="Pictures" data-testid="mk-film">
+      {strip.items.map(p => <button key={p.id} type="button" role="option" aria-selected={p.id === strip.sel} aria-label={p.label} title={p.label} className={`mk-film-pic${p.id === strip.sel ? " on" : ""}`}
+        data-testid={`mk-film-${p.id}`} ref={p.id === strip.sel ? el => el?.scrollIntoView?.({ block: "nearest", inline: "nearest" }) : undefined} onClick={() => strip.onPick(p.id)}>
+        <img src={p.src} alt="" loading="lazy" draggable={false} /></button>)}
+    </div>}
     {hint && !viewOnly && <p className="sub2 srv-hint">Draw anywhere in the surrounding workspace; the canvas grows to include your marks. Paste (Ctrl+V) or drop an image to add a layer. Text: click and type (Ctrl+Enter places it, Esc cancels); double-click to edit. Select a text box to change its background color or choose None. A Comment keeps its arrow on the same spot when you move the text.</p>}
   </div>;
   if (!pop) return ed;
