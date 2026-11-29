@@ -187,6 +187,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const projection = useRef<{ clientX: number; clientY: number; x: number; y: number; k: number } | null>(null);
   const scrollGoal = useRef<{ left: number; top: number } | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  const bgInput = useRef<HTMLInputElement>(null);   // the text background's color picker (opened from the Color button)
   const [pop, setPop] = useState<{ win: Window; host: HTMLElement } | null>(null);   // the editor's own window, while it is popped out
   const W = pop?.win ?? window;   // keys and paste are heard in whichever window holds the editor
   const [stageSize, setStageSize] = useState({ w: 900, h: 480 });
@@ -510,9 +511,13 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       <span className="mk-background" role="group" aria-label="Text box background">
         {wide && <span>Text background</span>}
         <Btn size="sm" pressed={textBackground === "none"} onClick={() => { setBackground("none"); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: "none" } : it)); }}>None</Btn>
-        <Btn size="sm" pressed={textBackground !== "none"} onClick={() => { setBackground(backgroundColor); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: backgroundColor } : it)); }}>Color</Btn>
-        <label className="srv-color" title="Text background color"><input type="color" aria-label="Text background color" value={/^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor}
-          onChange={e => { const bg = e.target.value; setBackground(bg); setBackgroundColor(bg); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: bg } : it)); }} /></label>
+        {/* Color carries its own swatch: the first click turns the background on, a click while it's on opens the color picker */}
+        <span className="mk-bgpick">
+          <Btn size="sm" pressed={textBackground !== "none"} aria-label="Color" title={textBackground !== "none" ? "Pick the text background color" : "Give text boxes a background color"}
+            onClick={() => { if (textBackground !== "none") { bgInput.current?.click(); return; } setBackground(backgroundColor); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: backgroundColor } : it)); }}>
+            Color <span className="mk-swatch" style={{ background: /^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor }} /></Btn>
+          <input ref={bgInput} type="color" className="mk-bginput" tabIndex={-1} aria-label="Text background color" value={/^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor}
+            onChange={e => { const bg = e.target.value; setBackground(bg); setBackgroundColor(bg); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: bg } : it)); }} /></span>
       </span>
       <span className="srv-sep" />
       <Btn size="sm" variant="ghost" icon="undo" label="Undo (Ctrl+Z)" data-testid="srv-undo" onClick={() => { setSel(-1); onUndo(); }} />

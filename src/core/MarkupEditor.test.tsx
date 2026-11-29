@@ -113,6 +113,8 @@ describe("MarkupEditor workspace and text backgrounds", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Color$/ }));
     expect(seen[0].background).toBe("#ffffff");
     fireEvent.change(screen.getByLabelText("Text background color"), { target: { value: "#cceeff" } }); expect(seen[0].background).toBe("#cceeff");
+    const picker = vi.spyOn(screen.getByLabelText("Text background color") as HTMLInputElement, "click");   // the picker lives in the Color button: a click while on opens it
+    fireEvent.click(screen.getByRole("button", { name: /^Color$/ })); expect(picker).toHaveBeenCalled(); expect(seen[0].background).toBe("#cceeff");
     fireEvent.click(screen.getByRole("button", { name: "None" })); expect(seen[0].background).toBe("none");
   });
   it("renders a custom background in the shared export renderer, and none removes its fill and border", () => {
