@@ -32,3 +32,11 @@
 .srv-popbody { margin: 0; padding: 10px; background: var(--bg, #fff); }
 .srv-pop .srv-stage { max-height: calc(100vh - 130px); }
 .srv-pop .srv-cv:not([style]) { max-height: calc(100vh - 150px); }
+/* toolbar menus (marks, color) + the color pill + the expand-canvas arrows */
+.mk-pop-wrap { position: relative; display: inline-flex; }
+.mk-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: 240px; margin: 0; padding: 6px; border: 1px solid var(--line, #d8dee8); border-radius: 10px; background: var(--panel, #fff); box-shadow: 0 4px 14px color-mix(in srgb, var(--ink, #000) 18%, transparent); }
+.mk-colorpill { border-radius: 999px; gap: 4px; }
+.mk-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink, #000) 30%, transparent); }
+.srv-workspace { position: relative; }
+.mk-grow { position: absolute; z-index: 2; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line, #d8dee8); border-radius: 50%; background: var(--panel, #fff); color: var(--ink, #222); font: 700 14px/1 Roboto, sans-serif; cursor: pointer; opacity: .75; }
+.mk-grow:hover { opacity: 1; border-color: var(--accent, #4e8cf9); background: color-mix(in srgb, var(--accent, #4e8cf9) 15%, var(--panel, #fff)); }
