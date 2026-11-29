@@ -32,6 +32,17 @@ describe("MarkupEditor view only", () => {
   });
 });
 
+describe("MarkupEditor film strip", () => {
+  it("shows the host's pictures along the bottom, rings the shown one, and hands a pick back", async () => {
+    const onPick = vi.fn(), items = ["a", "b", "c"].map(id => ({ id, src: `data:image/png;base64,${id}`, label: `Pic ${id}` }));
+    render(<MarkupEditor img="data:image/png;base64,x" items={[]} setItems={() => {}} onUndo={() => {}} onRedo={() => {}} pad={NOPAD} setPad={() => {}} active hint={false} viewOnly strip={{ items, sel: "b", onPick }} />);
+    await act(async () => {});
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(screen.getByTestId("mk-film-b").getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByTestId("mk-film-c")); expect(onPick).toHaveBeenCalledWith("c");
+  });
+});
+
 describe("MarkupEditor pop-out", () => {
   it("draws the picture on the new canvas in the pop-out window and again after bringing it back", async () => {
     ed();

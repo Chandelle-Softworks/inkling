@@ -12,6 +12,12 @@
 .srv-cv:not([style]) { width: auto; max-height: 46vh; margin: 0 auto; }   /* unzoomed: cap the figure (Josiah 2026-11-13, "absolutely massive"); zoom sets an inline width */
 .srv-cv.t-select { cursor: move; }
 .srv-cv.t-view, .mk-viewonly { cursor: default; }
+/* the film strip along the bottom: the host's pictures, oldest/first left; the shown one ringed */
+.mk-film { display: flex; gap: 6px; padding: 6px; overflow-x: auto; border: 1px solid var(--line, #d8dee8); border-top: none; border-radius: 0 0 10px 10px; background: var(--panel2, #f3f5f9); }
+.mk-film-pic { flex: 0 0 auto; height: 64px; padding: 2px; border: 2px solid transparent; border-radius: 6px; background: var(--panel, #fff); cursor: pointer; }
+.mk-film-pic img { display: block; height: 100%; width: auto; max-width: 140px; object-fit: contain; }
+.mk-film-pic:hover { border-color: color-mix(in srgb, var(--accent, #4e8cf9) 45%, transparent); }
+.mk-film-pic.on { border-color: var(--accent, #4e8cf9); }
 .srv-cv.t-text { cursor: text; }
 .srv-hint { margin: 6px 0 0; }
 /* white space around the figure + the inline text box */
