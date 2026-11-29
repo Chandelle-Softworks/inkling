@@ -514,7 +514,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
         {/* Color carries its own swatch: the first click turns the background on, a click while it's on opens the color picker */}
         <span className="mk-bgpick">
           <Btn size="sm" pressed={textBackground !== "none"} aria-label="Color" title={textBackground !== "none" ? "Pick the text background color" : "Give text boxes a background color"}
-            onClick={() => { if (textBackground !== "none") { bgInput.current?.click(); return; } setBackground(backgroundColor); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: backgroundColor } : it)); }}>
+            onClick={() => { if ((items[sel]?.t === "text" ? items[sel].background ?? "none" : background) !== "none") { bgInput.current?.click(); return; }   // a set color: pick another (a label's default tint isn't one) setBackground(backgroundColor); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: backgroundColor } : it)); }}>
             Color <span className="mk-swatch" style={{ background: /^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor }} /></Btn>
           <input ref={bgInput} type="color" className="mk-bginput" tabIndex={-1} aria-label="Text background color" value={/^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor}
             onChange={e => { const bg = e.target.value; setBackground(bg); setBackgroundColor(bg); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: bg } : it)); }} /></span>
