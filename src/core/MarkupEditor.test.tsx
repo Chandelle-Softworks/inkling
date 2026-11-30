@@ -116,6 +116,8 @@ describe("MarkupEditor workspace and text backgrounds", () => {
   }
   it("expands on the right and bottom while drawing through the surrounding workspace", async () => {
     await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Arrow" }));
     fireEvent.pointerDown(canvas(), { clientX: 600, clientY: 400, pointerId: 1 });
     fireEvent.pointerMove(canvas().parentElement!, { clientX: 760, clientY: 580, pointerId: 1 });
     fireEvent.pointerUp(canvas().parentElement!, { pointerId: 1 });
@@ -144,6 +146,8 @@ describe("MarkupEditor workspace and text backgrounds", () => {
   });
   it("expands left and top, moves every existing arrow tip with the image, and keeps drag coordinates stable", async () => {
     await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Arrow" }));
     fireEvent.pointerDown(canvas(), { clientX: 100, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(canvas().parentElement!, { clientX: -100, clientY: -80, pointerId: 1 });
     fireEvent.pointerMove(canvas().parentElement!, { clientX: -130, clientY: -110, pointerId: 1 });
@@ -156,6 +160,8 @@ describe("MarkupEditor workspace and text backgrounds", () => {
   });
   it("can start an arrow in the workspace outside the image", async () => {
     await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Arrow" }));
     fireEvent.pointerDown(canvas().parentElement!, { clientX: -40, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(canvas().parentElement!, { clientX: 60, clientY: 100, pointerId: 1 });
     fireEvent.pointerUp(canvas().parentElement!, { pointerId: 1 });
