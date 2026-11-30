@@ -21,6 +21,10 @@ export const STICKERS: { k: ShapeKind; label: string; glyph: string }[] = [{ k: 
 const isSticker = (k?: ShapeKind) => STICKERS.some(s => s.k === k);
 const INITIALS_KEY = "markup-initials";
 const readInitials = () => { try { return localStorage.getItem(INITIALS_KEY) || ""; } catch { return ""; } };
+/** Pinned toolbar flyouts (the Shapes / Symbols drawer, the color dots) stay open across picks and outside clicks. */
+type Pins = { drawer: "shapes" | "marks" | null; color: boolean };
+const PINS_KEY = "markup-pins";
+const readPins = (): Pins => { try { const p = JSON.parse(localStorage.getItem(PINS_KEY) || "{}"); return { drawer: p.drawer === "shapes" || p.drawer === "marks" ? p.drawer : null, color: !!p.color }; } catch { return { drawer: null, color: false }; } };
 /** Initials beside a sticker: bold, 45% of its height, bottom-aligned just right of it. */
 const initialsFont = (h: number) => `bold ${Math.max(10, Math.abs(h) * 0.45)}px Roboto, sans-serif`;
 export const SHAPES: { k: ShapeKind; label: string; glyph: string }[] = [
@@ -503,7 +507,28 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   // Toolbar menus (shapes / symbols drawer, color): one open at a time; a press anywhere outside closes it
   const [menu, setMenu] = useState<"shapes" | "marks" | "color" | null>(null);
   const [drawer, setDrawer] = useState<"shapes" | "marks">("marks");   // what the drawer holds (kept while it slides shut)
-  const openMenu = (k: "shapes" | "marks" | "color") => { if (k !== "color") setDrawer(k); setMenu(m => (m === k ? null : k)); };
+  const [pins, setPinsState] = useState<Pins>(readPins);
+  const setPins = (p: Pins) => { setPinsState(p); try { localStorage.setItem(PINS_KEY, JSON.stringify(p)); } catch { /* storage off: this tab only */ } };
+  const isPinned = (k: "shapes" | "marks" | "color") => (k === "color" ? pins.color : pins.drawer === k);
+  const isOpen = (k: "shapes" | "marks" | "color") => menu === k || isPinned(k);
+  /** The pin in a flyout: pinning keeps it open (one drawer pin at a time); unpinning closes it. */
+  const togglePin = (k: "shapes" | "marks" | "color") => {
+    const on = !isPinned(k);
+    setPins(k === "color" ? { ...pins, color: on } : { ...pins, drawer: on ? k : null });
+    if (k !== "color" && on) setDrawer(k);
+    setMenu(null);
+  };
+  /** A toolbar button: opens / closes its flyout; on a pinned one it unpins and closes. */
+  const openMenu = (k: "shapes" | "marks" | "color") => {
+    if (isPinned(k)) { togglePin(k); return; }
+    if (k !== "color") setDrawer(k);
+    setMenu(m => (m === k ? null : k));
+  };
+  const drawerKind = menu === "shapes" || menu === "marks" ? menu : pins.drawer ?? drawer;
+  const drawerOpen = isOpen("shapes") || isOpen("marks");
+  const pinBtn = (k: "shapes" | "marks" | "color") => <button type="button" className={`mk-pin${isPinned(k) ? " on" : ""}`} aria-pressed={isPinned(k)} data-testid={`mk-pin-${k}`}
+    aria-label={isPinned(k) ? "Unpin (close after each pick)" : "Pin open"} title={isPinned(k) ? "Unpin (close after each pick)" : "Pin open"} onClick={() => togglePin(k)}>
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1h4l-.5 3.5L9.5 6.5h-7L4.5 4.5zM6 6.5V11" fill={isPinned(k) ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" /></svg></button>;
   useEffect(() => {
     if (!menu) return;
     const shut = (e: Event) => { if (!(e.target as Element)?.closest?.(".mk-pop-wrap, .mk-drawer")) setMenu(null); };
@@ -523,7 +548,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   ];
   const markOn = MARKS.find(m => m.on);
   const lastMark = MARKS.find(m => m.id === shape) ?? MARKS[0];
-  const drawerBtns = (list: Pick[], gapAt = -1) => list.map((m, n) => <Btn key={m.testid} size="sm" className={`srv-tool mk-shape${n === gapAt ? " mk-gap" : ""}`} style={{ "--i": n } as React.CSSProperties} pressed={m.on} aria-label={m.label} title={m.label} data-testid={m.testid} onClick={() => { m.pick(); setMenu(null); }}>{m.glyph}</Btn>);
+  const drawerBtns = (list: Pick[], gapAt = -1) => list.map((m, n) => <Btn key={m.testid} size="sm" className={`srv-tool mk-shape${n === gapAt ? " mk-gap" : ""}`} style={{ "--i": n } as React.CSSProperties} pressed={m.on} aria-label={m.label} title={m.label} data-testid={m.testid} onClick={() => { m.pick(); setMenu(null); }}>{m.glyph}</Btn>);   // a pinned drawer stays open (isOpen)
   const caret = <span className="mk-caret" aria-hidden="true">▾</span>;
   const commentIcon = <svg width="17" height="16" viewBox="0 0 17 16" aria-hidden="true"><path d="M2 2.5h13v8.5H8l-3.5 3v-3H2z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>;
   const initialsBox = tool === "sticker" && <input className="mk-initials" type="text" maxLength={4} size={5} aria-label="Initials on stickers" data-testid="mk-initials" placeholder="Initials" title="Your initials, added beside each sticker (leave empty for none)" value={initials} onChange={e => setInitials(e.target.value)} />;
@@ -562,16 +587,16 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       {!viewOnly && <>{live && T("interact", "Interact: use the chart itself (hover, zoom, its own menus)", "✋", "mk-interact")}{T("select", "Select, move, resize", cursorIcon)}
       {T("label", "Comment: click what you point at, then type (it gets its own arrow)", commentIcon, "mk-label")}
       {T("text", "Text label", "T")}
-      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!drawOn} aria-label="Shapes" aria-expanded={menu === "shapes"} data-testid="mk-draws" title="Shapes: arrow, line, rectangle, circle (drag to draw)"
+      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!drawOn} aria-label="Shapes" aria-expanded={drawerOpen && drawerKind === "shapes"} data-testid="mk-draws" title="Shapes: arrow, line, rectangle, circle (drag to draw)"
           onClick={() => { if (!drawOn) lastDrawn.pick(); openMenu("shapes"); }}>{(drawOn ?? lastDrawn).glyph}{caret}</Btn></span>
-      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!markOn} aria-label="Symbols" aria-expanded={menu === "marks"} data-testid="mk-shapes" title="Symbols: filled shapes and stickers (click to stamp, drag to size)"
+      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!markOn} aria-label="Symbols" aria-expanded={drawerOpen && drawerKind === "marks"} data-testid="mk-shapes" title="Symbols: filled shapes and stickers (click to stamp, drag to size)"
           onClick={() => { if (!markOn) lastMark.pick(); openMenu("marks"); }}>{(markOn ?? lastMark).glyph}{caret}</Btn></span>
       {initialsBox}
       {T("pen", "Draw", "✎")}
       {T("erase", "Eraser: click or drag across marks to remove them", "⌫")}
-      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" aria-label="Drawing color" aria-expanded={menu === "color"} data-testid="mk-color" title="Drawing color" onClick={() => openMenu("color")}><span className="mk-swatch" style={{ background: color }} />{caret}</Btn>
-        {menu === "color" && <span className="mk-pop mk-dots" role="group" aria-label="Colors">{DOTS.map(c => <button key={c} type="button" className={`mk-dot${color === c ? " on" : ""}`} style={{ background: c }} aria-label={c} aria-pressed={color === c} onClick={() => { pickColor(c); setMenu(null); }} />)}
-          <label className="srv-color mk-any" title="Any color"><input type="color" aria-label="Any color" value={color} onChange={e => pickColor(e.target.value)} /></label></span>}</span>
+      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" aria-label="Drawing color" aria-expanded={isOpen("color")} data-testid="mk-color" title="Drawing color" onClick={() => openMenu("color")}><span className="mk-swatch" style={{ background: color }} />{caret}</Btn>
+        {isOpen("color") &&<span className="mk-pop mk-dots" role="group" aria-label="Colors">{DOTS.map(c => <button key={c} type="button" className={`mk-dot${color === c ? " on" : ""}`} style={{ background: c }} aria-label={c} aria-pressed={color === c} onClick={() => { pickColor(c); setMenu(null); }} />)}
+          <label className="srv-color mk-any" title="Any color"><input type="color" aria-label="Any color" value={color} onChange={e => pickColor(e.target.value)} /></label>{pinBtn("color")}</span>}</span>
       <span className="srv-sep" />
       <span className="mk-background" role="group" aria-label="Text box background">
         {wide && <span>Text background</span>}
@@ -597,8 +622,8 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span>
       {/* the Symbols drawer: slides down under the toolbar over the canvas (an overlay, so the canvas never jumps when it closes) */}
       {/* (not .mk-pop-wrap: that class's position: relative / inline-flex kept the drawer in the toolbar row) */}
-      {!viewOnly && <div className={`mk-drawer${menu === "shapes" || menu === "marks" ? " open" : ""}`} role="group" aria-label={drawer === "shapes" ? "Shape choices" : "Symbol choices"} aria-hidden={menu !== drawer} inert={menu !== drawer} data-testid="mk-drawer">
-        <div className="mk-drawer-in">{drawer === "shapes" ? drawerBtns(DRAWS) : drawerBtns(MARKS, SHAPES.length)}</div>
+      {!viewOnly && <div className={`mk-drawer${drawerOpen ? " open" : ""}`} role="group" aria-label={drawerKind === "shapes" ? "Shape choices" : "Symbol choices"} aria-hidden={!drawerOpen} inert={!drawerOpen} data-testid="mk-drawer">
+        <div className="mk-drawer-in">{drawerKind === "shapes" ? drawerBtns(DRAWS) : drawerBtns(MARKS, SHAPES.length)}{pinBtn(drawerKind)}</div>
       </div>}
     </div>
     <div className={`srv-stage${live ? " mk-live" : ""}`} ref={stage} onContextMenu={context} aria-label={viewOnly ? "Picture (view only)" : "Markup canvas and surrounding workspace"} onPointerDown={viewOnly ? undefined : down} onPointerMove={viewOnly ? undefined : move} onPointerUp={viewOnly ? undefined : up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={viewOnly ? undefined : dbl}

@@ -144,6 +144,26 @@ describe("MarkupEditor workspace and text backgrounds", () => {
     await act(async () => { screen.getByTestId("mk-sticker-check").click(); });
     expect(drawer.classList.contains("open")).toBe(false);
   });
+  it("a pinned flyout stays open across picks and outside clicks until unpinned", async () => {
+    localStorage.removeItem("markup-pins");
+    await mount();
+    const drawer = screen.getByTestId("mk-drawer");
+    await act(async () => { screen.getByTestId("mk-shapes").click(); });
+    await act(async () => { screen.getByTestId("mk-pin-marks").click(); });
+    await act(async () => { screen.getByTestId("mk-sticker-check").click(); });
+    fireEvent.pointerDown(document.body);
+    expect(drawer.classList.contains("open")).toBe(true);
+    await act(async () => { screen.getByTestId("mk-color").click(); });
+    await act(async () => { screen.getByTestId("mk-pin-color").click(); });
+    await act(async () => { screen.getByRole("button", { name: "#f2a900" }).click(); });
+    expect(screen.getByTestId("mk-pin-color")).toBeTruthy();   // color dots still open
+    expect(JSON.parse(localStorage.getItem("markup-pins")!)).toEqual({ drawer: "marks", color: true });
+    await act(async () => { screen.getByTestId("mk-pin-marks").click(); });
+    expect(drawer.classList.contains("open")).toBe(false);
+    await act(async () => { screen.getByTestId("mk-color").click(); });   // the toolbar button unpins + closes too
+    expect(screen.queryByTestId("mk-pin-color")).toBeNull();
+    localStorage.removeItem("markup-pins");
+  });
   it("expands left and top, moves every existing arrow tip with the image, and keeps drag coordinates stable", async () => {
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
