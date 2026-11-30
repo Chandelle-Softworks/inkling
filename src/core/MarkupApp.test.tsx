@@ -23,7 +23,7 @@ describe("MarkupApp", () => {
     expect(screen.getByText("Add image")).toBeTruthy();
     expect(screen.getByTestId("mka-copy")).toBeTruthy();
     expect(screen.getByTestId("mka-save")).toBeTruthy();
-    expect(screen.getByTestId("mk-copy")).toBeTruthy();
+    expect(screen.queryByTestId("mk-copy")).toBeNull();   // one Copy: the header's
   });
 
   it("text boxes start with a colored background; stickers (check / X) take remembered initials", async () => {
