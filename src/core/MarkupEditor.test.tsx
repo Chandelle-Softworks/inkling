@@ -68,6 +68,16 @@ describe("MarkupEditor film strip", () => {
     expect(screen.getByTestId("mk-film-b").getAttribute("aria-selected")).toBe("true");
     fireEvent.click(screen.getByTestId("mk-film-c")); expect(onPick).toHaveBeenCalledWith("c");
   });
+  it("never scrolls the page to the strip (walk 2026-11-29 #19: the page jumped on every re-render)", async () => {
+    const spy = vi.fn(); (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = spy;
+    const items = ["a", "b"].map(id => ({ id, src: `data:image/png;base64,${id}`, label: id }));
+    const props = { img: "data:image/png;base64,x", items: [], setItems: () => {}, onUndo: () => {}, onRedo: () => {}, pad: NOPAD, setPad: () => {}, active: true, hint: false, viewOnly: true };
+    const { rerender } = render(<MarkupEditor {...props} strip={{ items, sel: "a", onPick: () => {} }} />);
+    rerender(<MarkupEditor {...props} strip={{ items, sel: "b", onPick: () => {} }} />);
+    rerender(<MarkupEditor {...props} strip={{ items, sel: "b", onPick: () => {} }} />);
+    await act(async () => {});
+    expect(spy).not.toHaveBeenCalled();
+  });
 });
 
 describe("MarkupEditor pop-out", () => {
