@@ -190,6 +190,15 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   /** filled in with what the host's own menus can ask of a live layer */ api?: { current: MarkupApi | null } }) {
   const items = live ? storedItems.map(it => toPx(it, live)) : itemsAtPad(storedItems, pad);
   const cv = useRef<HTMLCanvasElement>(null);
+  // The film strip keeps its picked picture in sight by scrolling ITSELF sideways, only when the pick changes: scrollIntoView on every render
+  // scrolled the whole page to the strip (Compendium walk 2026-11-29 #19: the page jumped whenever the Bias step re-rendered).
+  const film = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = film.current, el = box?.querySelector<HTMLElement>(".mk-film-pic.on");
+    if (!box || !el) return;
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.left < b.left) box.scrollLeft -= b.left - r.left; else if (r.right > b.right) box.scrollLeft += r.right - b.right;
+  }, [strip?.sel]);
   const stage = useRef<HTMLDivElement>(null);
   const [base, setBase] = useState<HTMLImageElement | null>(null);
   const [tool, setTool] = useState<Tool>(live ? "interact" : "arrow");   // a live layer starts handing the pointer to its content
@@ -608,9 +617,9 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
         style={{ left: tx.left, top: tx.top, width: tx.w, color }} onChange={e => setTx({ ...tx, val: e.target.value })}
         onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTx(null); } }} onBlur={commitText} />}
     </div>
-    {strip && strip.items.length > 1 && <div className="mk-film" role="listbox" aria-label="Pictures" data-testid="mk-film">
+    {strip && strip.items.length > 1 && <div ref={film} className="mk-film" role="listbox" aria-label="Pictures" data-testid="mk-film">
       {strip.items.map(p => <button key={p.id} type="button" role="option" aria-selected={p.id === strip.sel} aria-label={p.label} title={p.label} className={`mk-film-pic${p.id === strip.sel ? " on" : ""}`}
-        data-testid={`mk-film-${p.id}`} ref={p.id === strip.sel ? el => el?.scrollIntoView?.({ block: "nearest", inline: "nearest" }) : undefined} onClick={() => strip.onPick(p.id)}>
+        data-testid={`mk-film-${p.id}`} onClick={() => strip.onPick(p.id)}>
         <img src={p.src} alt="" loading="lazy" draggable={false} /></button>)}
     </div>}
     {hint && !viewOnly && <p className="sub2 srv-hint">Draw anywhere in the surrounding workspace; the canvas grows to include your marks. Paste (Ctrl+V) or drop an image to add a layer. Text: click and type (Ctrl+Enter places it, Esc cancels); double-click to edit. Select a text box to change its background color or choose None. A Comment keeps its arrow on the same spot when you move the text.</p>}
