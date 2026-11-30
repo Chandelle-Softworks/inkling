@@ -201,7 +201,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   }, [strip?.sel]);
   const stage = useRef<HTMLDivElement>(null);
   const [base, setBase] = useState<HTMLImageElement | null>(null);
-  const [tool, setTool] = useState<Tool>(live ? "interact" : "arrow");   // a live layer starts handing the pointer to its content
+  const [tool, setTool] = useState<Tool>(live ? "interact" : "select");   // a live layer starts handing the pointer to its content
   const [color, setColor] = useState("#e5262b");
   const [background, setBackground] = useState(textBg);
   const [backgroundColor, setBackgroundColor] = useState(textBg !== "none" ? textBg : "#ffffff");
