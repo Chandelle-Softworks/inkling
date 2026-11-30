@@ -110,7 +110,7 @@ export function MarkupApp({ viewOnly = false }: { viewOnly?: boolean } = {}) {
   const fromClipboard = async () => {
     let items: ClipboardItems;
     try { items = await navigator.clipboard.read(); } catch { setMsg("This browser won't let the page read the clipboard: press Ctrl+V to paste the picture"); return; }
-    for (const it of items) { const t = it.types.find(x => x.startsWith("image/")); if (t) { usePicture(await it.getType(t), "Opened the picture on the clipboard"); return; } }
+    for (const it of items) { const t = it.types.find(x => x.startsWith("image/")); if (t) { startOver(await readPicture(await it.getType(t)), false, "Opened the picture on the clipboard"); return; } }
     setMsg("No picture on the clipboard");
   };
   const startOver = (img: string, blank: boolean, why: string) => {
