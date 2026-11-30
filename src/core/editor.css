@@ -59,6 +59,10 @@
 .mk-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--card, #fff); box-shadow: 0 0 0 1px var(--line); padding: 0; cursor: pointer }
 .mk-dot.on { box-shadow: 0 0 0 2px var(--accent) }
 .mk-any { margin-left: 2px }
+/* the pin in each flyout: pinned = stays open across picks and outside clicks */
+.mk-pin { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: auto; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--ink, #222); opacity: .55; cursor: pointer; }
+.mk-pin:hover { opacity: 1; border-color: var(--accent, #4e8cf9); background: color-mix(in srgb, var(--accent, #4e8cf9) 15%, var(--panel, #fff)); }
+.mk-pin.on { opacity: 1; color: var(--accent, #4e8cf9); }
 /* Markup editor: Open in its own window (Josiah 2026-11-22) */
 .mk-end { margin-left: auto; display: inline-flex; gap: 4px; }
 .srv-popped { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px; border: 1px dashed var(--line, #d8dee8); border-radius: 10px; }
