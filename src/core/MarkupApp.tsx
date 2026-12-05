@@ -1,7 +1,7 @@
 // Standalone markup app (Josiah 2026-11-22): the ONE markup editor (markup/core/MarkupEditor.tsx, unchanged) over any image. Opens with the
 // picture on the clipboard (or a blank white page), Ctrl+V on a blank page makes the pasted picture the page (later pastes land as layers,
 // the editor's own behavior), Open image replaces the page, Copy / Save PNG get the result out. State lives only in this tab.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { MarkupEditor, NOPAD, flattenMarkup } from "./MarkupEditor";
 import { Btn, PickerInput, canvasBlob, copyPicture } from "../ui";
 import type { Item, Pad } from "./types";
@@ -45,7 +45,16 @@ async function clipAllowed(): Promise<boolean> {
 }
 
 /** viewOnly (off by default): a host can open the app to look at a picture and its marks without the drawing tools. */
-export function MarkupApp({ viewOnly = false }: { viewOnly?: boolean } = {}) {
+export interface MarkupAppProps {
+  viewOnly?: boolean;
+  /** A host's own first picture (called once on launch, before the clipboard try): a Blob becomes the page. */
+  initialPicture?: () => Promise<Blob | null>;
+  /** Status message shown when initialPicture's picture opened. */
+  initialPictureNote?: string;
+  /** Host buttons next to Copy / Save: getPng = the flattened picture (with the border when on), say = the status message. */
+  extraActions?: (getPng: () => Promise<Blob>, say: (msg: string) => void) => ReactNode;
+}
+export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote = "Opened the picture", extraActions }: MarkupAppProps = {}) {
   const [doc, setDoc] = useState<Doc>(() => fresh(blankPage(), true));
   const [msg, setMsg] = useState("");
   const [border, setBorderState] = useState(() => { try { return localStorage.getItem("markup.border") !== "0"; } catch { return true; } });
@@ -57,11 +66,19 @@ export function MarkupApp({ viewOnly = false }: { viewOnly?: boolean } = {}) {
   // On launch: the clipboard's picture, ONE try once the window has focus, and only when clipboard reading is already allowed.
   // Never prompts on its own: Edge's permission prompt takes focus and gives it back, which fired `focus` again and asked
   // again, forever (the offline file:// page can't keep the permission). "From clipboard" and Ctrl+V still work.
+  const firstRef = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
     let done = false;
+    if (!firstRef.current) firstRef.current = (async () => {
+      let b: Blob | null = null;
+      try { b = initialPicture ? await initialPicture() : null; } catch { /* host picture failed: fall through to the clipboard */ }
+      if (b) await usePicture(b, initialPictureNote);
+      return !!b;
+    })();
     const tryClip = async () => {
       if (done || !untouched(docRef.current) || !document.hasFocus()) return;
       done = true;
+      if (await firstRef.current) return;
       if (!(await clipAllowed())) return;
       const b = await clipboardImage();
       if (b && untouched(docRef.current)) usePicture(b, "Opened the picture on the clipboard");
@@ -69,6 +86,7 @@ export function MarkupApp({ viewOnly = false }: { viewOnly?: boolean } = {}) {
     tryClip();
     window.addEventListener("focus", tryClip);
     return () => window.removeEventListener("focus", tryClip);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [usePicture]);
 
   // Windows "Open with" > Markup (the installed app's manifest file_handlers): Edge hands the file over through launchQueue; it becomes the page.
@@ -100,6 +118,7 @@ export function MarkupApp({ viewOnly = false }: { viewOnly?: boolean } = {}) {
 
   /** Border on: Copy / Save PNG carry a thin gray border, so added white space still shows on a white page or chat. */
   const flat = async () => { const c = await flattenMarkup(doc.img, doc.now, doc.pad), g = c.getContext("2d"); if (g && border) { g.strokeStyle = "#c4cbd6"; g.lineWidth = 2; g.strokeRect(1, 1, c.width - 2, c.height - 2); } return c; };
+  const getPng = async () => canvasBlob(await flat());
   const copy = async () => { const e = await copyPicture(await flat()); setMsg(e || "Copied to the clipboard"); };
   const save = async () => {
     const url = URL.createObjectURL(await canvasBlob(await flat()));
@@ -126,6 +145,7 @@ export function MarkupApp({ viewOnly = false }: { viewOnly?: boolean } = {}) {
       <Btn size="sm" variant="ghost" icon="files" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
       <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
       <Btn size="sm" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
+      {extraActions?.(getPng, setMsg)}
       <Btn size="sm" variant="ghost" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}>Border</Btn>
       <span className="mka-msg" role="status">{msg}</span>
     </div>

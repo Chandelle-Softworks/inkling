@@ -74,4 +74,25 @@ describe("MarkupApp", () => {
     expect(await screen.findByText("Opened shot.png")).toBeTruthy();
     delete (window as unknown as { launchQueue?: unknown }).launchQueue;
   });
+
+  it("initialPicture: a Blob opens as the page with the host's note, and the clipboard is not tried", async () => {
+    setPerm("granted"); vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const pic = vi.fn().mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }));
+    render(<MarkupApp initialPicture={pic} initialPictureNote="Opened the host picture" />); await flush();
+    expect(pic).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Opened the host picture")).toBeTruthy();
+    expect(navigator.clipboard.read).not.toHaveBeenCalled();
+  });
+
+  it("extraActions: renders next to Copy / Save and getPng resolves to a PNG blob; say shows the message", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (cb: BlobCallback) { cb(new Blob(["x"], { type: "image/png" })); });
+    class FakeImage { onload: (() => void) | null = null; naturalWidth = 4; naturalHeight = 3; crossOrigin = ""; set src(_: string) { queueMicrotask(() => this.onload?.()); } }
+    vi.stubGlobal("Image", FakeImage);
+    let png: Blob | null = null;
+    render(<MarkupApp extraActions={(getPng, say) => <button data-testid="x-act" onClick={async () => { png = await getPng(); say("hi from host"); }}>Host</button>} />);
+    await act(async () => { screen.getByTestId("x-act").click(); });
+    expect(png!.type).toBe("image/png");
+    expect(await screen.findByText("hi from host")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
 });

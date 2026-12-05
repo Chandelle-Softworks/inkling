@@ -1,0 +1,75 @@
+// Agent Hub hand-off: ?img= opens only the hub's own shots, Send to chat shows only while the hub answers and POSTs the PNG.
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SendToChat, hubInitialPicture } from "./hub";
+
+const ok = (body: unknown) => ({ ok: true, json: async () => body, blob: async () => new Blob(["png"], { type: "image/png" }) });
+const flush = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); history.replaceState(null, "", "/"); });
+
+describe("hubInitialPicture", () => {
+  it("fetches an allowed shots url and removes ?img= from the address bar", async () => {
+    const f = vi.fn().mockResolvedValue(ok(null)); vi.stubGlobal("fetch", f);
+    history.replaceState(null, "", "/markup/?img=http://127.0.0.1:47600/shots/a1.png&keep=1");
+    const b = await hubInitialPicture();
+    expect(f).toHaveBeenCalledWith("http://127.0.0.1:47600/shots/a1.png");
+    expect(b?.type).toBe("image/png");
+    expect(location.search).toBe("?keep=1");
+  });
+  it("ignores any other url without fetching", async () => {
+    const f = vi.fn(); vi.stubGlobal("fetch", f);
+    for (const u of ["http://127.0.0.1:47600/api/chats", "http://127.0.0.1:47600/shots/../api/chats", "http://127.0.0.1:47601/shots/a.png", "https://evil.example/shots/a.png"]) {
+      history.replaceState(null, "", `/?img=${encodeURIComponent(u)}`);
+      expect(await hubInitialPicture()).toBeNull();
+    }
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+const openMenu = async () => { await act(async () => { screen.getByTestId("mka-send-chat").click(); }); await flush(); };
+
+describe("SendToChat", () => {
+  it("is hidden when /api/chats fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("refused")));
+    render(<SendToChat getPng={async () => new Blob()} say={() => {}} />); await flush();
+    expect(screen.queryByTestId("mka-send-chat")).toBeNull();
+  });
+  it("lists chats (active first, agent names) and POSTs the PNG to the picked one", async () => {
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return ok({ path: "p", url: "u" });
+      if (url.endsWith("/api/chats")) return ok([{ id: "c1", agentId: "codex", title: "Fix bug", active: false }, { id: "c2", agentId: "claude-work", title: "Maps", active: true }]);
+      return ok([{ id: "claude-work", name: "Claude (work)" }]);
+    });
+    vi.stubGlobal("fetch", f);
+    const say = vi.fn(); const png = new Blob(["png"], { type: "image/png" });
+    render(<SendToChat getPng={async () => png} say={say} />); await flush();
+    await openMenu();
+    expect(screen.getAllByTestId("mka-chat-row").map(r => r.textContent)).toEqual(["Claude (work) · Maps", "codex · Fix bug"]);
+    await act(async () => { fireEvent.click(screen.getAllByTestId("mka-chat-row")[1]); }); await flush();
+    const post = f.mock.calls.find(c => c[1]?.method === "POST")!;
+    expect(post[0]).toBe("http://127.0.0.1:47600/api/chats/c1/image");
+    expect((post[1]!.headers as Record<string, string>)["Content-Type"]).toBe("image/png");
+    expect(post[1]!.body).toBe(png);
+    expect(say).toHaveBeenCalledWith("Sent to Fix bug");
+    expect(screen.queryByTestId("mka-chat-menu")).toBeNull();
+  });
+  it("says so with no chats; Esc closes the menu", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ok(url.endsWith("/api/chats") ? [] : [])));
+    render(<SendToChat getPng={async () => new Blob()} say={() => {}} />); await flush();
+    await openMenu();
+    expect(screen.getByText("No open chats in Agent Hub")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("mka-chat-menu")).toBeNull();
+  });
+  it("a failed POST says Couldn't send", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") throw new Error("down");
+      return ok(url.endsWith("/api/chats") ? [{ id: "c1", agentId: "gemini", title: "T", active: true }] : []);
+    }));
+    const say = vi.fn();
+    render(<SendToChat getPng={async () => new Blob()} say={say} />); await flush();
+    await openMenu();
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-chat-row")); }); await flush();
+    expect(say).toHaveBeenCalledWith("Couldn't send to Agent Hub");
+  });
+});
