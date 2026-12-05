@@ -5,7 +5,7 @@ import { Btn } from "./ui";
 import "./hub.css";
 
 export const HUB = "http://127.0.0.1:47600";
-const SHOTS = `${HUB}/shots/`;
+const SHOT = /^http:\/\/127\.0\.0\.1:47600\/shots\/[0-9a-f]+\.png$/; // exactly one of the hub's own shots, nothing else under that prefix
 
 interface HubChat { id: string; agentId: string; title: string; active: boolean }
 
@@ -13,7 +13,7 @@ interface HubChat { id: string; agentId: string; title: string; active: boolean 
 export async function hubInitialPicture(): Promise<Blob | null> {
   let url: string | null = null;
   try { url = new URLSearchParams(location.search).get("img"); } catch { return null; }
-  if (!url || !url.startsWith(SHOTS)) return null;
+  if (!url || !SHOT.test(url)) return null;
   try {
     const u = new URL(location.href); u.searchParams.delete("img");
     history.replaceState(history.state, "", u.pathname + u.search + u.hash);

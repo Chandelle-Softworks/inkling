@@ -18,7 +18,7 @@ describe("hubInitialPicture", () => {
   });
   it("ignores any other url without fetching", async () => {
     const f = vi.fn(); vi.stubGlobal("fetch", f);
-    for (const u of ["http://127.0.0.1:47600/api/chats", "http://127.0.0.1:47601/shots/a.png", "https://evil.example/shots/a.png"]) {
+    for (const u of ["http://127.0.0.1:47600/api/chats", "http://127.0.0.1:47600/shots/../api/chats", "http://127.0.0.1:47601/shots/a.png", "https://evil.example/shots/a.png"]) {
       history.replaceState(null, "", `/?img=${encodeURIComponent(u)}`);
       expect(await hubInitialPicture()).toBeNull();
     }
