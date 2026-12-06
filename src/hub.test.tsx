@@ -102,7 +102,7 @@ describe("SendToChat", () => {
     await act(async () => { fireEvent.click(screen.getByTestId("mka-new-send")); }); await flush(); await flush();
     const start = f.mock.calls.find(c => c[1]?.method === "POST" && c[0].endsWith("/api/chats"))!;
     expect(JSON.parse(start[1]!.body as string)).toEqual({ agentId: "codex", cwd: "C:/git/maps" });
-    const img = f.mock.calls.find(c => c[1]?.method === "POST" && c[0].endsWith("/image"))!;
+    const img = f.mock.calls.find(c => c[1]?.method === "POST" && c[0].includes("/image"))!;
     expect(img[0]).toBe("http://127.0.0.1:47600/api/chats/n1/image?send=1");
     expect(img[1]!.body).toBe(png);
     expect(polls).toBeGreaterThanOrEqual(3);
