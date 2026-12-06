@@ -73,7 +73,7 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("mousedown", out); };
   }, [open]);
   if (!hub) return null;
-  const post = async (c: { id: string }) => fetch(`${HUB}/api/chats/${encodeURIComponent(c.id)}/image`, { method: "POST", headers: { "Content-Type": "image/png" }, body: await getPng() });
+  const post = async (c: { id: string }, sendIt = false) => fetch(`${HUB}/api/chats/${encodeURIComponent(c.id)}/image${sendIt ? "?send=1" : ""}`, { method: "POST", headers: { "Content-Type": "image/png" }, body: await getPng() });
   const send = async (c: HubChat) => {
     setOpen(false);
     try { say((await post(c)).ok ? `Sent to ${c.title}` : "Couldn't send to Agent Hub"); } catch { say("Couldn't send to Agent Hub"); }
@@ -93,8 +93,8 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
       const r = await fetch(`${HUB}/api/chats`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pick) });
       const chat = (await r.json().catch(() => null)) as (HubChat & { error?: string }) | null;
       if (!r.ok || !chat?.id) { say(`Couldn't start a chat: ${chat?.error ?? "Agent Hub said no"}`); return; }
-      await whenReady(chat.id, wait);
-      say((await post(chat)).ok ? `Sent to the new chat ${chat.title}` : "Couldn't send to Agent Hub");
+      await whenReady(chat.id, wait); // then always send (hub presses Enter), like the picker's Send to new chat
+      say((await post(chat, true)).ok ? `Sent to the new chat ${chat.title}` : "Couldn't send to Agent Hub");
     } catch (e) { say(e instanceof Error && e.message.startsWith("The new chat") ? e.message : "Couldn't send to Agent Hub"); }
     check();
   };

@@ -103,7 +103,7 @@ describe("SendToChat", () => {
     const start = f.mock.calls.find(c => c[1]?.method === "POST" && c[0].endsWith("/api/chats"))!;
     expect(JSON.parse(start[1]!.body as string)).toEqual({ agentId: "codex", cwd: "C:/git/maps" });
     const img = f.mock.calls.find(c => c[1]?.method === "POST" && c[0].endsWith("/image"))!;
-    expect(img[0]).toBe("http://127.0.0.1:47600/api/chats/n1/image");
+    expect(img[0]).toBe("http://127.0.0.1:47600/api/chats/n1/image?send=1");
     expect(img[1]!.body).toBe(png);
     expect(polls).toBeGreaterThanOrEqual(3);
     expect(say).toHaveBeenCalledWith("Sent to the new chat New chat");
