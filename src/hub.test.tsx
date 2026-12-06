@@ -56,8 +56,35 @@ describe("SendToChat", () => {
     expect(post[0]).toBe("http://127.0.0.1:47600/api/chats/c1/image");
     expect((post[1]!.headers as Record<string, string>)["Content-Type"]).toBe("image/png");
     expect(post[1]!.body).toBe(png);
-    expect(say).toHaveBeenCalledWith("Sent to Fix bug");
+    expect(say).toHaveBeenCalledWith("In the prompt of Fix bug (press Enter there)");
     expect(screen.queryByTestId("mka-chat-menu")).toBeNull();
+  });
+  it("Send it box: ticked = POST with ?send=1 and \"Sent to\", remembered; the hub's send guard holding Enter back says NOT sent and why", async () => {
+    localStorage.clear();
+    let held: string | null = null;
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return ok({ path: "p", url: "u", sent: !held, held });
+      return ok(url.endsWith("/api/chats") ? [{ id: "c1", agentId: "codex", title: "Fix bug", state: "idle", active: true }] : []);
+    });
+    vi.stubGlobal("fetch", f);
+    const say = vi.fn();
+    render(<SendToChat getPng={async () => new Blob()} say={say} />); await flush();
+    await openMenu();
+    expect((screen.getByTestId("mka-send-it") as HTMLInputElement).checked).toBe(false);
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-send-it")); });
+    expect(localStorage.getItem("markup.hub.sendit")).toBe("1");
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-chat-row")); }); await flush();
+    expect(f.mock.calls.find(c => c[1]?.method === "POST")![0]).toBe("http://127.0.0.1:47600/api/chats/c1/image?send=1");
+    expect(say).toHaveBeenLastCalledWith("Sent to Fix bug");
+    held = "draft";
+    await openMenu();
+    expect((screen.getByTestId("mka-send-it") as HTMLInputElement).checked).toBe(true);
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-chat-row")); }); await flush();
+    expect(say).toHaveBeenLastCalledWith("NOT sent: Fix bug has unsent text in its prompt. The picture is in its prompt: press Enter there.");
+    held = "menu";
+    await openMenu();
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-chat-row")); }); await flush();
+    expect(say).toHaveBeenLastCalledWith("NOT sent: Fix bug is waiting on a question. The picture is in its prompt: press Enter there.");
   });
   it("says so with no chats; Esc closes the menu", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => ok(url.endsWith("/api/chats") ? [] : [])));

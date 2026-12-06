@@ -7,6 +7,7 @@ import "./hub.css";
 export const HUB = "http://127.0.0.1:47600";
 const SHOT = /^http:\/\/127\.0\.0\.1:47600\/shots\/[0-9a-f]+\.png$/; // exactly one of the hub's own shots, nothing else under that prefix
 const NEW_KEY = "markup.hub.newchat"; // last agent + folder used for a new chat
+const SENDIT_KEY = "markup.hub.sendit"; // the "Send it" box for an open chat: "1" = the hub presses Enter after the picture
 
 interface HubChat { id: string; agentId: string; title: string; cwd?: string; state?: "busy" | "idle" | "exited"; active: boolean; archived?: boolean }
 interface HubAgent { id: string; name: string }
@@ -53,6 +54,15 @@ export async function whenReady(id: string, wait = (ms: number) => new Promise(r
   }
 }
 
+/** What the hub did with the picture: sent it (pressed Enter), held Enter back (its send guard: a question on screen, or unsent text in the prompt), or left it waiting. */
+async function told(r: Response, title: string, wanted: boolean, isNew = false): Promise<string> {
+  if (!r.ok) return "Couldn't send to Agent Hub";
+  const j = (await r.json().catch(() => null)) as { held?: string | null } | null;
+  if (wanted && j?.held) return `NOT sent: ${title} ${j.held === "menu" ? "is waiting on a question" : "has unsent text in its prompt"}. The picture is in its prompt: press Enter there.`;
+  const where = isNew ? `the new chat ${title}` : title;
+  return wanted ? `Sent to ${where}` : `In the prompt of ${where} (press Enter there)`;
+}
+
 function lastNew(): { agentId: string; cwd: string } | null {
   try { const v = JSON.parse(localStorage.getItem(NEW_KEY) || "null"); return v && typeof v.agentId === "string" && typeof v.cwd === "string" ? v : null; } catch { return null; }
 }
@@ -62,6 +72,7 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
   const [hub, setHub] = useState<Awaited<ReturnType<typeof loadChats>>>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<{ agentId: string; cwd: string } | null>(null); // the "Send to new chat" form, when open
+  const [sendIt, setSendIt] = useState(() => { try { return localStorage.getItem(SENDIT_KEY) === "1"; } catch { return false; } });
   const box = useRef<HTMLSpanElement>(null);
   const check = useCallback(() => { loadChats().then(setHub); }, []);
   useEffect(() => { check(); window.addEventListener("focus", check); return () => window.removeEventListener("focus", check); }, [check]);
@@ -76,7 +87,7 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
   const post = async (c: { id: string }, sendIt = false) => fetch(`${HUB}/api/chats/${encodeURIComponent(c.id)}/image${sendIt ? "?send=1" : ""}`, { method: "POST", headers: { "Content-Type": "image/png" }, body: await getPng() });
   const send = async (c: HubChat) => {
     setOpen(false);
-    try { say((await post(c)).ok ? `Sent to ${c.title}` : "Couldn't send to Agent Hub"); } catch { say("Couldn't send to Agent Hub"); }
+    try { say(await told(await post(c, sendIt), c.title, sendIt)); } catch { say("Couldn't send to Agent Hub"); }
   };
   const openForm = () => {
     const last = lastNew();
@@ -94,7 +105,7 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
       const chat = (await r.json().catch(() => null)) as (HubChat & { error?: string }) | null;
       if (!r.ok || !chat?.id) { say(`Couldn't start a chat: ${chat?.error ?? "Agent Hub said no"}`); return; }
       await whenReady(chat.id, wait); // then always send (hub presses Enter), like the picker's Send to new chat
-      say((await post(chat, true)).ok ? `Sent to the new chat ${chat.title}` : "Couldn't send to Agent Hub");
+      say(await told(await post(chat, true), chat.title, true, true));
     } catch (e) { say(e instanceof Error && e.message.startsWith("The new chat") ? e.message : "Couldn't send to Agent Hub"); }
     check();
   };
@@ -103,6 +114,10 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
     {open && <div className="mka-hub-menu" role="menu" data-testid="mka-chat-menu">
       {hub.chats.length ? hub.chats.map(c => <button key={c.id} type="button" role="menuitem" className="mka-hub-row" data-testid="mka-chat-row" onClick={() => send(c)}>{hub.names[c.agentId] ?? c.agentId} · {c.title}</button>)
         : <div className="mka-hub-empty">No open chats in Agent Hub</div>}
+      {hub.chats.length > 0 && <label className="mka-hub-sendit" title="Off: the picture waits in the chat's prompt and you press Enter there. On: it is sent right away.">
+        <input type="checkbox" data-testid="mka-send-it" checked={sendIt} onChange={e => { setSendIt(e.target.checked); try { localStorage.setItem(SENDIT_KEY, e.target.checked ? "1" : "0"); } catch { /* not remembered */ } }} />
+        Send it (press Enter in the chat)
+      </label>}
       <div className="mka-hub-sep" role="separator" />
       {!form ? <button type="button" role="menuitem" className="mka-hub-row mka-hub-new" data-testid="mka-new-chat" onClick={openForm}>+ Send to new chat</button>
         : <form className="mka-hub-form" data-testid="mka-new-form" onSubmit={e => { e.preventDefault(); sendNew(); }}>
