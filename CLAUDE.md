@@ -14,7 +14,7 @@ images, and the clipboard permission sticks, so it opens with the picture on you
 - `src/core/live.ts`: the live layer: `MarkupEditor live={...}` draws marks over a host's live content (interactive chart) instead of a picture, stores them in the
   content's units (data / pinned to anchors such as ROIs), Interact tool passes the pointer through, `api` + `onContext` serve the host's own menus, `flattenLive` exports.
 - `src/ui.tsx`: this repo's buttons / file input / clipboard helpers (the Compendium has its own `ui.ts` with the same exports).
-- `src/hub.tsx` (+ `hub.css`): Agent Hub hand-off, all hub code lives here, never in core: `?img=` (only `http://127.0.0.1:47600/shots/`) opens as the picture, and the "Send to chat" header button (shown only when `/api/chats` answers) POSTs the flattened PNG to a chat. `main.tsx` plugs it into core through two generic `MarkupApp` props: `initialPicture` (+ `initialPictureNote`) and `extraActions(getPng, say)`.
+- `src/hub.tsx` (+ `hub.css`): Agent Hub hand-off, all hub code lives here, never in core: `?img=` (only `http://127.0.0.1:47600/shots/`) opens as the picture, and the "Send to chat" header button (shown only when `/api/chats` answers) lists only live chats (not archived, CLI not exited) and POSTs the flattened PNG to one, or "Send to new chat" (agent + folder, remembered in localStorage `markup.hub.newchat`, default = the active chat's) POSTs `/api/chats`, waits for the CLI (busy, then idle twice, 45 s cap) and POSTs the PNG (agent-hub Contract v29). `main.tsx` plugs it into core through two generic `MarkupApp` props: `initialPicture` (+ `initialPictureNote`) and `extraActions(getPng, say)`.
 - `src/main.tsx`, `src/base.css`, `index.html`, `public/` (manifest, icons, service worker): the hosted app.
 
 ## Commands
@@ -25,4 +25,4 @@ images, and the clipboard permission sticks, so it opens with the picture on you
 - Edit the editor here (`src/core/`), never in the Compendium copy. Keep core free of other imports (the guard test fails otherwise).
 - A new `../ui` export or prop must also be added to the Compendium's `web/src/markup/ui.ts`, or its sync PR fails tsc.
 
-- Run tests on super2, never on the Windows work PC: bundle -> clone into a temp dir -> npm ci -> npx tsc --noEmit -> npx vitest run.
+- Run tests on the Mac mini (`ssh mac`), never on the Windows work PC: `git archive` HEAD -> mktemp -d dir -> npm ci -> npx tsc --noEmit -> npx vitest run -> rm.

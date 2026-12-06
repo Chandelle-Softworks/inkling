@@ -3,3 +3,9 @@
 .mka-hub-row { text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: 6px; padding: 6px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mka-hub-row:hover, .mka-hub-row:focus-visible { background: var(--panel2); outline: none; }
 .mka-hub-empty { padding: 6px 8px; color: var(--muted, #5b6575); }
+.mka-hub-sep { height: 1px; margin: 4px 2px; background: var(--line); }
+.mka-hub-new { color: var(--accent, var(--ink)); }
+.mka-hub-form { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; }
+.mka-hub-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted, #5b6575); }
+.mka-hub-form select, .mka-hub-form input { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; min-width: 0; }
+.mka-hub-form .btn { align-self: flex-end; }
