@@ -1,13 +1,15 @@
-// Agent Hub hand-off (CLAUDE.md CONTRACT, "Markup hand-off"): open a ?img= shot from the hub, and send the flattened picture to one of its chats.
-// All hub-specific code lives here, outside src/core (which is synced into the Compendium and stays generic).
+// Agent Hub hand-off (CLAUDE.md CONTRACT, "Markup hand-off"; agent-hub Contract v29): open a ?img= shot from the hub, and send the flattened picture
+// to one of its live chats or to a new chat. All hub-specific code lives here, outside src/core (which is synced into the Compendium and stays generic).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Btn } from "./ui";
 import "./hub.css";
 
 export const HUB = "http://127.0.0.1:47600";
 const SHOT = /^http:\/\/127\.0\.0\.1:47600\/shots\/[0-9a-f]+\.png$/; // exactly one of the hub's own shots, nothing else under that prefix
+const NEW_KEY = "markup.hub.newchat"; // last agent + folder used for a new chat
 
-interface HubChat { id: string; agentId: string; title: string; active: boolean }
+interface HubChat { id: string; agentId: string; title: string; cwd?: string; state?: "busy" | "idle" | "exited"; active: boolean; archived?: boolean }
+interface HubAgent { id: string; name: string }
 
 /** The picture named by ?img= (only the hub's own shots url), removed from the address bar; null when absent or not allowed. */
 export async function hubInitialPicture(): Promise<Blob | null> {
@@ -21,21 +23,45 @@ export async function hubInitialPicture(): Promise<Blob | null> {
   try { const r = await fetch(url); return r.ok ? await r.blob() : null; } catch { return null; }
 }
 
-/** The hub's chats (active first) with their agent names, or null when the hub isn't answering. */
-async function loadChats(): Promise<{ chats: HubChat[]; names: Record<string, string> } | null> {
+/** A chat that is open and running in the hub: not archived, CLI not exited. */
+const live = (c: HubChat) => !c.archived && c.state !== "exited";
+
+/** The hub's live chats (active first) and its agents, or null when the hub isn't answering. */
+async function loadChats(): Promise<{ chats: HubChat[]; agents: HubAgent[]; names: Record<string, string>; front: HubChat | null } | null> {
   try {
     const r = await fetch(`${HUB}/api/chats`); if (!r.ok) return null;
-    const chats = (await r.json()) as HubChat[];
-    const names: Record<string, string> = {};
-    try { const a = await fetch(`${HUB}/api/agents`); if (a.ok) for (const g of (await a.json()) as { id: string; name: string }[]) names[g.id] = g.name; } catch { /* ids stand in for names */ }
-    return { chats: [...chats].sort((x, y) => Number(!!y.active) - Number(!!x.active)), names };
+    const all = (await r.json()) as HubChat[];
+    let agents: HubAgent[] = [];
+    try { const a = await fetch(`${HUB}/api/agents`); if (a.ok) agents = ((await a.json()) as HubAgent[]).map(g => ({ id: g.id, name: g.name })); } catch { /* ids stand in for names */ }
+    const names: Record<string, string> = {}; for (const g of agents) names[g.id] = g.name;
+    const chats = all.filter(live).sort((x, y) => Number(!!y.active) - Number(!!x.active));
+    return { chats, agents, names, front: chats.find(c => c.active) ?? chats[0] ?? null };
   } catch { return null; }
 }
 
+/** A new chat is ready once its CLI has drawn something (busy) and then gone quiet (idle twice in a row); gives up waiting after 45 s and sends anyway. */
+export async function whenReady(id: string, wait = (ms: number) => new Promise(r => setTimeout(r, ms)), limit = 45000) {
+  const t0 = Date.now(); let sawBusy = false; let idle = 0;
+  while (Date.now() - t0 < limit) {
+    await wait(500);
+    let chat: HubChat | undefined;
+    try { chat = ((await (await fetch(`${HUB}/api/chats`)).json()) as HubChat[]).find(c => c.id === id); } catch { continue; }
+    if (!chat) throw new Error("The new chat is gone");
+    if (chat.state === "exited") throw new Error("The new chat's CLI ended before it was ready");
+    if (chat.state === "busy") { sawBusy = true; idle = 0; }
+    else if (sawBusy && ++idle >= 2) return;
+  }
+}
+
+function lastNew(): { agentId: string; cwd: string } | null {
+  try { const v = JSON.parse(localStorage.getItem(NEW_KEY) || "null"); return v && typeof v.agentId === "string" && typeof v.cwd === "string" ? v : null; } catch { return null; }
+}
+
 /** "Send to chat": hidden unless the hub answers; checked at load and whenever the window regains focus. */
-export function SendToChat({ getPng, say }: { getPng: () => Promise<Blob>; say: (msg: string) => void }) {
+export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>; say: (msg: string) => void; wait?: (ms: number) => Promise<unknown> }) {
   const [hub, setHub] = useState<Awaited<ReturnType<typeof loadChats>>>(null);
   const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<{ agentId: string; cwd: string } | null>(null); // the "Send to new chat" form, when open
   const box = useRef<HTMLSpanElement>(null);
   const check = useCallback(() => { loadChats().then(setHub); }, []);
   useEffect(() => { check(); window.addEventListener("focus", check); return () => window.removeEventListener("focus", check); }, [check]);
@@ -47,18 +73,45 @@ export function SendToChat({ getPng, say }: { getPng: () => Promise<Blob>; say: 
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("mousedown", out); };
   }, [open]);
   if (!hub) return null;
+  const post = async (c: { id: string }, sendIt = false) => fetch(`${HUB}/api/chats/${encodeURIComponent(c.id)}/image${sendIt ? "?send=1" : ""}`, { method: "POST", headers: { "Content-Type": "image/png" }, body: await getPng() });
   const send = async (c: HubChat) => {
     setOpen(false);
+    try { say((await post(c)).ok ? `Sent to ${c.title}` : "Couldn't send to Agent Hub"); } catch { say("Couldn't send to Agent Hub"); }
+  };
+  const openForm = () => {
+    const last = lastNew();
+    const agentId = last && hub.agents.some(a => a.id === last.agentId) ? last.agentId : hub.front?.agentId ?? hub.agents[0]?.id ?? "";
+    setForm({ agentId, cwd: last?.cwd ?? hub.front?.cwd ?? "" });
+  };
+  const sendNew = async () => {
+    if (!form || !form.agentId || !form.cwd.trim()) return;
+    const pick = { agentId: form.agentId, cwd: form.cwd.trim() };
+    setOpen(false); setForm(null);
+    try { localStorage.setItem(NEW_KEY, JSON.stringify(pick)); } catch { /* not remembered */ }
+    say("Starting a new chat…");
     try {
-      const r = await fetch(`${HUB}/api/chats/${encodeURIComponent(c.id)}/image`, { method: "POST", headers: { "Content-Type": "image/png" }, body: await getPng() });
-      say(r.ok ? `Sent to ${c.title}` : "Couldn't send to Agent Hub");
-    } catch { say("Couldn't send to Agent Hub"); }
+      const r = await fetch(`${HUB}/api/chats`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pick) });
+      const chat = (await r.json().catch(() => null)) as (HubChat & { error?: string }) | null;
+      if (!r.ok || !chat?.id) { say(`Couldn't start a chat: ${chat?.error ?? "Agent Hub said no"}`); return; }
+      await whenReady(chat.id, wait); // then always send (hub presses Enter), like the picker's Send to new chat
+      say((await post(chat, true)).ok ? `Sent to the new chat ${chat.title}` : "Couldn't send to Agent Hub");
+    } catch (e) { say(e instanceof Error && e.message.startsWith("The new chat") ? e.message : "Couldn't send to Agent Hub"); }
+    check();
   };
   return <span className="mka-hub" ref={box}>
-    <Btn size="sm" icon="external" data-testid="mka-send-chat" aria-haspopup="menu" aria-expanded={open} onClick={() => { check(); setOpen(o => !o); }}>Send to chat</Btn>
+    <Btn size="sm" icon="external" data-testid="mka-send-chat" aria-haspopup="menu" aria-expanded={open} onClick={() => { check(); setForm(null); setOpen(o => !o); }}>Send to chat</Btn>
     {open && <div className="mka-hub-menu" role="menu" data-testid="mka-chat-menu">
       {hub.chats.length ? hub.chats.map(c => <button key={c.id} type="button" role="menuitem" className="mka-hub-row" data-testid="mka-chat-row" onClick={() => send(c)}>{hub.names[c.agentId] ?? c.agentId} · {c.title}</button>)
         : <div className="mka-hub-empty">No open chats in Agent Hub</div>}
+      <div className="mka-hub-sep" role="separator" />
+      {!form ? <button type="button" role="menuitem" className="mka-hub-row mka-hub-new" data-testid="mka-new-chat" onClick={openForm}>+ Send to new chat</button>
+        : <form className="mka-hub-form" data-testid="mka-new-form" onSubmit={e => { e.preventDefault(); sendNew(); }}>
+          <label>Agent <select data-testid="mka-new-agent" value={form.agentId} onChange={e => setForm({ ...form, agentId: e.target.value })}>
+            {hub.agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select></label>
+          <label>Folder <input data-testid="mka-new-folder" value={form.cwd} placeholder="C:\Users\…\git\repo" spellCheck={false} autoFocus onChange={e => setForm({ ...form, cwd: e.target.value })} /></label>
+          <Btn size="sm" variant="primary" type="submit" data-testid="mka-new-send" disabled={!form.agentId || !form.cwd.trim()}>Send to new chat</Btn>
+        </form>}
     </div>}
   </span>;
 }

@@ -1,4 +1,5 @@
-// Agent Hub hand-off: ?img= opens only the hub's own shots, Send to chat shows only while the hub answers and POSTs the PNG.
+// Agent Hub hand-off: ?img= opens only the hub's own shots, Send to chat shows only while the hub answers, lists live chats only, POSTs the PNG,
+// and "Send to new chat" starts a chat (agent + folder), waits for its CLI and then POSTs the PNG.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SendToChat, hubInitialPicture } from "./hub";
@@ -34,10 +35,15 @@ describe("SendToChat", () => {
     render(<SendToChat getPng={async () => new Blob()} say={() => {}} />); await flush();
     expect(screen.queryByTestId("mka-send-chat")).toBeNull();
   });
-  it("lists chats (active first, agent names) and POSTs the PNG to the picked one", async () => {
+  it("lists live chats only (active first, agent names; archived and exited left out) and POSTs the PNG to the picked one", async () => {
     const f = vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") return ok({ path: "p", url: "u" });
-      if (url.endsWith("/api/chats")) return ok([{ id: "c1", agentId: "codex", title: "Fix bug", active: false }, { id: "c2", agentId: "claude-work", title: "Maps", active: true }]);
+      if (url.endsWith("/api/chats")) return ok([
+        { id: "c1", agentId: "codex", title: "Fix bug", state: "idle", active: false, archived: false },
+        { id: "c2", agentId: "claude-work", title: "Maps", state: "busy", active: true, archived: false },
+        { id: "c3", agentId: "codex", title: "Old one", state: "idle", active: false, archived: true },
+        { id: "c4", agentId: "codex", title: "Ended", state: "exited", active: false, archived: false },
+      ]);
       return ok([{ id: "claude-work", name: "Claude (work)" }]);
     });
     vi.stubGlobal("fetch", f);
@@ -71,5 +77,50 @@ describe("SendToChat", () => {
     await openMenu();
     await act(async () => { fireEvent.click(screen.getByTestId("mka-chat-row")); }); await flush();
     expect(say).toHaveBeenCalledWith("Couldn't send to Agent Hub");
+  });
+  it("Send to new chat: defaults to the active chat's agent + folder, starts the chat, waits for its CLI, POSTs the PNG and remembers the pick", async () => {
+    localStorage.clear();
+    const states = ["idle", "busy", "idle", "idle"]; let polls = 0;
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST" && url.endsWith("/api/chats")) return ok({ id: "n1", agentId: "codex", title: "New chat", state: "idle", active: false });
+      if (init?.method === "POST") return ok({ path: "p", url: "u" });
+      if (url.endsWith("/api/chats")) {
+        const front = { id: "c2", agentId: "claude-work", title: "Maps", cwd: "C:/git/maps", state: "idle", active: true };
+        if (polls === 0 && !f.mock.calls.some(c => c[1]?.method === "POST")) return ok([front]);
+        return ok([front, { id: "n1", agentId: "codex", title: "New chat", state: states[Math.min(polls++, states.length - 1)], active: false }]);
+      }
+      return ok([{ id: "claude-work", name: "Claude (work)" }, { id: "codex", name: "Codex" }]);
+    });
+    vi.stubGlobal("fetch", f);
+    const say = vi.fn(); const png = new Blob(["png"], { type: "image/png" });
+    render(<SendToChat getPng={async () => png} say={say} wait={async () => {}} />); await flush();
+    await openMenu();
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-new-chat")); });
+    expect((screen.getByTestId("mka-new-agent") as HTMLSelectElement).value).toBe("claude-work");
+    expect((screen.getByTestId("mka-new-folder") as HTMLInputElement).value).toBe("C:/git/maps");
+    fireEvent.change(screen.getByTestId("mka-new-agent"), { target: { value: "codex" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-new-send")); }); await flush(); await flush();
+    const start = f.mock.calls.find(c => c[1]?.method === "POST" && c[0].endsWith("/api/chats"))!;
+    expect(JSON.parse(start[1]!.body as string)).toEqual({ agentId: "codex", cwd: "C:/git/maps" });
+    const img = f.mock.calls.find(c => c[1]?.method === "POST" && c[0].includes("/image"))!;
+    expect(img[0]).toBe("http://127.0.0.1:47600/api/chats/n1/image?send=1");
+    expect(img[1]!.body).toBe(png);
+    expect(polls).toBeGreaterThanOrEqual(3);
+    expect(say).toHaveBeenCalledWith("Sent to the new chat New chat");
+    expect(JSON.parse(localStorage.getItem("markup.hub.newchat")!)).toEqual({ agentId: "codex", cwd: "C:/git/maps" });
+  });
+  it("Send to new chat says why when the hub refuses to start it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return { ok: false, json: async () => ({ error: "folder not found" }) };
+      return ok(url.endsWith("/api/chats") ? [] : [{ id: "codex", name: "Codex" }]);
+    }));
+    localStorage.setItem("markup.hub.newchat", JSON.stringify({ agentId: "codex", cwd: "C:/nope" }));
+    const say = vi.fn();
+    render(<SendToChat getPng={async () => new Blob()} say={say} wait={async () => {}} />); await flush();
+    await openMenu();
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-new-chat")); });
+    expect((screen.getByTestId("mka-new-folder") as HTMLInputElement).value).toBe("C:/nope");
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-new-send")); }); await flush();
+    expect(say).toHaveBeenCalledWith("Couldn't start a chat: folder not found");
   });
 });
