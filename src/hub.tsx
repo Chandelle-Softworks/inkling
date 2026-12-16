@@ -110,16 +110,20 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
     check();
   };
   return <span className="mka-hub" ref={box}>
-    <Btn size="sm" icon="external" data-testid="mka-send-chat" aria-haspopup="menu" aria-expanded={open} onClick={() => { check(); setForm(null); setOpen(o => !o); }}>Send to chat</Btn>
+    <Btn size="sm" icon="external" data-testid="mka-send-chat" aria-haspopup="menu" aria-expanded={open} title="Send the picture to a chat in Agent Hub (Esc closes the menu)" onClick={() => { check(); setForm(null); setOpen(o => !o); }}>Send to chat</Btn>
     {open && <div className="mka-hub-menu" role="menu" data-testid="mka-chat-menu">
-      {hub.chats.length ? hub.chats.map(c => <button key={c.id} type="button" role="menuitem" className="mka-hub-row" data-testid="mka-chat-row" onClick={() => send(c)}>{hub.names[c.agentId] ?? c.agentId} · {c.title}</button>)
-        : <div className="mka-hub-empty">No open chats in Agent Hub</div>}
+      {hub.chats.length ? hub.chats.map(c => <button key={c.id} type="button" role="menuitem" className="mka-hub-row" data-testid="mka-chat-row" aria-current={c.active ? "true" : undefined} title={`${hub.names[c.agentId] ?? c.agentId} · ${c.title}${c.active ? " (current chat)" : ""}${c.state === "busy" ? " — busy" : ""}`} onClick={() => send(c)}>
+        {c.active && <span className="mka-hub-cur" aria-hidden="true">●</span>}
+        <span className="mka-hub-rowtext">{hub.names[c.agentId] ?? c.agentId} · {c.title}</span>
+        {c.state === "busy" && <span className="mka-hub-busy">busy</span>}
+      </button>)
+        : <div className="mka-hub-empty" data-testid="mka-hub-empty">No open chats yet — paste a picture (Ctrl+V) and mark it up, or start a new chat below.</div>}
       {hub.chats.length > 0 && <label className="mka-hub-sendit" title="Off: the picture waits in the chat's prompt and you press Enter there. On: it is sent right away.">
         <input type="checkbox" data-testid="mka-send-it" checked={sendIt} onChange={e => { setSendIt(e.target.checked); try { localStorage.setItem(SENDIT_KEY, e.target.checked ? "1" : "0"); } catch { /* not remembered */ } }} />
         Send it (press Enter in the chat)
       </label>}
       <div className="mka-hub-sep" role="separator" />
-      {!form ? <button type="button" role="menuitem" className="mka-hub-row mka-hub-new" data-testid="mka-new-chat" onClick={openForm}>+ Send to new chat</button>
+      {!form ? <button type="button" role="menuitem" className="mka-hub-row mka-hub-new" data-testid="mka-new-chat" title="Start a new chat in Agent Hub and send the picture to it" onClick={openForm}>+ Send to new chat</button>
         : <form className="mka-hub-form" data-testid="mka-new-form" onSubmit={e => { e.preventDefault(); sendNew(); }}>
           <label>Agent <select data-testid="mka-new-agent" value={form.agentId} onChange={e => setForm({ ...form, agentId: e.target.value })}>
             {hub.agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -127,6 +131,7 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
           <label>Folder <input data-testid="mka-new-folder" value={form.cwd} placeholder="C:\Users\…\git\repo" spellCheck={false} autoFocus onChange={e => setForm({ ...form, cwd: e.target.value })} /></label>
           <Btn size="sm" variant="primary" type="submit" data-testid="mka-new-send" disabled={!form.agentId || !form.cwd.trim()}>Send to new chat</Btn>
         </form>}
+      <div className="mka-hub-keys" data-testid="mka-hub-keys">Esc to close</div>
     </div>}
   </span>;
 }
