@@ -2,7 +2,8 @@
 // and "Send to new chat" starts a chat (agent + folder), waits for its CLI and then POSTs the PNG.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SendToChat, hubInitialPicture } from "./hub";
+import { SendToChat, hubActions, hubInitialPicture } from "./hub";
+import { MarkupApp } from "./core/MarkupApp";
 
 const ok = (body: unknown) => ({ ok: true, json: async () => body, blob: async () => new Blob(["png"], { type: "image/png" }) });
 const flush = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
@@ -50,7 +51,14 @@ describe("SendToChat", () => {
     const say = vi.fn(); const png = new Blob(["png"], { type: "image/png" });
     render(<SendToChat getPng={async () => png} say={say} />); await flush();
     await openMenu();
-    expect(screen.getAllByTestId("mka-chat-row").map(r => r.textContent)).toEqual(["Claude (work) · Maps", "codex · Fix bug"]);
+    const rows = screen.getAllByTestId("mka-chat-row");
+    expect(rows[0].textContent).toContain("Claude (work) · Maps");
+    expect(rows[0].textContent).toContain("busy");
+    expect(rows[0].getAttribute("aria-current")).toBe("true");
+    expect(rows[1].textContent).toContain("codex · Fix bug");
+    expect(rows[1].getAttribute("aria-current")).toBeNull();
+    expect(screen.getByTestId("mka-send-chat").getAttribute("title")).toContain("Esc");
+    expect(screen.getByTestId("mka-hub-keys").textContent).toBe("Esc to close");
     await act(async () => { fireEvent.click(screen.getAllByTestId("mka-chat-row")[1]); }); await flush();
     const post = f.mock.calls.find(c => c[1]?.method === "POST")!;
     expect(post[0]).toBe("http://127.0.0.1:47600/api/chats/c1/image");
@@ -90,7 +98,8 @@ describe("SendToChat", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => ok(url.endsWith("/api/chats") ? [] : [])));
     render(<SendToChat getPng={async () => new Blob()} say={() => {}} />); await flush();
     await openMenu();
-    expect(screen.getByText("No open chats in Agent Hub")).toBeTruthy();
+    expect(screen.getByTestId("mka-hub-empty").textContent).toContain("paste a picture (Ctrl+V)");
+    expect(screen.getByTestId("mka-hub-keys").textContent).toContain("Esc");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByTestId("mka-chat-menu")).toBeNull();
   });
@@ -149,5 +158,68 @@ describe("SendToChat", () => {
     expect((screen.getByTestId("mka-new-folder") as HTMLInputElement).value).toBe("C:/nope");
     await act(async () => { fireEvent.click(screen.getByTestId("mka-new-send")); }); await flush();
     expect(say).toHaveBeenCalledWith("Couldn't start a chat: folder not found");
+  });
+});
+
+// The hosted wiring (main.tsx: MarkupApp + hubInitialPicture + hubActions) end to end on a synthetic picture:
+// paste it in, draw on it, Copy / Save PNG out, then hand the flattened PNG to a hub chat. Nothing real is used.
+describe("hosted wiring with a synthetic picture", () => {
+  it("paste -> annotate -> copy / save -> send to chat", async () => {
+    localStorage.clear();
+    class FakeImage { naturalWidth = 640; naturalHeight = 480; onload: (() => void) | null = null; crossOrigin = "";
+      set src(_: string) { queueMicrotask(() => this.onload?.()); } }
+    const realImage = globalThis.Image;
+    (globalThis as unknown as { Image: unknown }).Image = FakeImage;
+    if (!("PointerEvent" in window)) (window as unknown as { PointerEvent: unknown }).PointerEvent = class extends MouseEvent {};
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,x");
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (cb: BlobCallback) { cb(new Blob(["x"], { type: "image/png" })); });
+    const clipWrite = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { read: vi.fn().mockRejectedValue(new Error("no")), write: clipWrite } });
+    Object.defineProperty(navigator, "permissions", { configurable: true, value: { query: vi.fn().mockResolvedValue({ state: "prompt" }) } });
+    class FakeClipItem { init: Record<string, Promise<Blob>>; constructor(init: Record<string, Promise<Blob>>) { this.init = init; } }
+    (window as unknown as { ClipboardItem: unknown }).ClipboardItem = FakeClipItem;
+    const mkUrl = vi.fn().mockReturnValue("blob:synthetic");
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: mkUrl });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return ok({ path: "p", url: "u" });
+      if (url.endsWith("/api/chats")) return ok([{ id: "c1", agentId: "codex", title: "Fix bug", state: "idle", active: true }]);
+      return ok([{ id: "codex", name: "Codex" }]);
+    });
+    vi.stubGlobal("fetch", f);
+    try {
+      render(<MarkupApp initialPicture={hubInitialPicture} extraActions={hubActions} />);
+      await flush();
+      const file = new File([new Uint8Array([137, 80, 78, 71])], "synthetic.png", { type: "image/png" });
+      await act(async () => { fireEvent.paste(window, { clipboardData: { files: [file] } }); });
+      expect(await screen.findByText("Pasted")).toBeTruthy();
+      await flush();
+      const cv = document.querySelector<HTMLCanvasElement>("canvas.srv-cv")!;
+      vi.spyOn(cv, "getBoundingClientRect").mockImplementation(() => ({ left: 0, top: 0, width: cv.width, height: cv.height, right: cv.width, bottom: cv.height, x: 0, y: 0, toJSON: () => ({}) }));
+      await act(async () => { screen.getByTestId("mk-draws").click(); });
+      fireEvent.pointerDown(cv, { clientX: 40, clientY: 40, pointerId: 1 });
+      fireEvent.pointerMove(cv.parentElement!, { clientX: 120, clientY: 100, pointerId: 1 });
+      fireEvent.pointerUp(cv.parentElement!, { pointerId: 1 });
+      await act(async () => { screen.getByTestId("mka-copy").click(); });
+      expect(clipWrite).toHaveBeenCalledTimes(1);
+      const item = clipWrite.mock.calls[0][0][0] as unknown as FakeClipItem;
+      expect((await item.init["image/png"]).type).toBe("image/png");
+      expect(await screen.findByText("Copied to the clipboard")).toBeTruthy();
+      await act(async () => { screen.getByTestId("mka-save").click(); });
+      expect(mkUrl).toHaveBeenCalled();
+      expect(anchorClick).toHaveBeenCalled();
+      expect(await screen.findByText("Saved a PNG to Downloads")).toBeTruthy();
+      await openMenu();
+      await act(async () => { fireEvent.click(screen.getByTestId("mka-chat-row")); }); await flush();
+      const post = f.mock.calls.find(c => c[1]?.method === "POST")!;
+      expect(post[0]).toBe("http://127.0.0.1:47600/api/chats/c1/image");
+      expect((post[1]!.body as Blob).type).toBe("image/png");
+      expect(await screen.findByText("In the prompt of Fix bug (press Enter there)")).toBeTruthy();
+    } finally {
+      (globalThis as unknown as { Image: unknown }).Image = realImage;
+      anchorClick.mockRestore();
+    }
   });
 });
