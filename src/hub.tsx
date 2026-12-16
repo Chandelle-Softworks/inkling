@@ -1,6 +1,6 @@
 // Agent Hub hand-off (CLAUDE.md CONTRACT, "Markup hand-off"; agent-hub Contract v29): open a ?img= shot from the hub, and send the flattened picture
 // to one of its live chats or to a new chat. All hub-specific code lives here, outside src/core (which is synced into the Compendium and stays generic).
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Btn } from "./ui";
 import "./hub.css";
 
@@ -22,6 +22,15 @@ export async function hubInitialPicture(): Promise<Blob | null> {
     history.replaceState(history.state, "", u.pathname + u.search + u.hash);
   } catch { /* address bar untouched */ }
   try { const r = await fetch(url); return r.ok ? await r.blob() : null; } catch { return null; }
+}
+
+/** Viewport position for the menu: just below the button's left edge, flipped above it and clamped (8px margin) so the whole menu stays inside the viewport near screen edges. */
+function clampMenuPosition(left: number, top: number, anchorTop: number, width: number, height: number, vw: number, vh: number) {
+  const margin = 8;
+  const x = Math.max(margin, Math.min(left, vw - margin - width));
+  let y = top + height > vh - margin ? anchorTop - 4 - height : top;
+  y = Math.min(Math.max(y, margin), Math.max(margin, vh - margin - height));
+  return { left: x, top: y };
 }
 
 /** A chat that is open and running in the hub: not archived, CLI not exited. */
@@ -74,15 +83,44 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
   const [form, setForm] = useState<{ agentId: string; cwd: string } | null>(null); // the "Send to new chat" form, when open
   const [sendIt, setSendIt] = useState(() => { try { return localStorage.getItem(SENDIT_KEY) === "1"; } catch { return false; } });
   const box = useRef<HTMLSpanElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null); // menu offset from the button, clamped into the viewport once measured
+  const wasOpen = useRef(false);
+  const skipReturnFocus = useRef(false); // an outside click keeps focus where the user clicked; Esc / toggle / sending return it to the button
+  const pendingNew = useRef<{ chat: HubChat; pick: { agentId: string; cwd: string }; ready: boolean } | null>(null); // a new chat already created for a hand-off whose upload has not landed yet
   const check = useCallback(() => { loadChats().then(setHub); }, []);
   useEffect(() => { check(); window.addEventListener("focus", check); return () => window.removeEventListener("focus", check); }, [check]);
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    const out = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const out = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) { skipReturnFocus.current = true; setOpen(false); } };
     window.addEventListener("keydown", key); window.addEventListener("mousedown", out);
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("mousedown", out); };
   }, [open]);
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      menu.current?.querySelector<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled])")?.focus();
+    } else if (wasOpen.current) {
+      wasOpen.current = false;
+      if (skipReturnFocus.current) skipReturnFocus.current = false;
+      else box.current?.querySelector<HTMLButtonElement>('[data-testid="mka-send-chat"]')?.focus();
+    }
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      if (!box.current || !menu.current) return;
+      const anchor = box.current.getBoundingClientRect();
+      const size = menu.current.getBoundingClientRect();
+      const p = clampMenuPosition(anchor.left, anchor.bottom + 4, anchor.top, size.width, size.height, window.innerWidth, window.innerHeight);
+      const rel = { left: p.left - anchor.left, top: p.top - anchor.top };
+      setMenuPos(prev => (prev && prev.left === rel.left && prev.top === rel.top ? prev : rel));
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open, form !== null, hub?.chats.length]);
   if (!hub) return null;
   const post = async (c: { id: string }, sendIt = false) => fetch(`${HUB}/api/chats/${encodeURIComponent(c.id)}/image${sendIt ? "?send=1" : ""}`, { method: "POST", headers: { "Content-Type": "image/png" }, body: await getPng() });
   const send = async (c: HubChat) => {
@@ -100,18 +138,30 @@ export function SendToChat({ getPng, say, wait }: { getPng: () => Promise<Blob>;
     setOpen(false); setForm(null);
     try { localStorage.setItem(NEW_KEY, JSON.stringify(pick)); } catch { /* not remembered */ }
     say("Starting a new chat…");
+    // Retrying this same hand-off after the upload failed reuses the chat already created for it (same agent + folder), so no second empty chat is left behind; changing the pick starts a fresh chat, and a landed picture clears the retry.
+    const pending = pendingNew.current?.pick.agentId === pick.agentId && pendingNew.current?.pick.cwd === pick.cwd ? pendingNew.current : null;
     try {
-      const r = await fetch(`${HUB}/api/chats`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pick) });
-      const chat = (await r.json().catch(() => null)) as (HubChat & { error?: string }) | null;
-      if (!r.ok || !chat?.id) { say(`Couldn't start a chat: ${chat?.error ?? "Agent Hub said no"}`); return; }
-      await whenReady(chat.id, wait); // then always send (hub presses Enter), like the picker's Send to new chat
-      say(await told(await post(chat, true), chat.title, true, true));
+      let chat = pending?.chat;
+      if (!chat) {
+        const r = await fetch(`${HUB}/api/chats`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pick) });
+        const created = (await r.json().catch(() => null)) as (HubChat & { error?: string }) | null;
+        if (!r.ok || !created?.id) { say(`Couldn't start a chat: ${created?.error ?? "Agent Hub said no"}`); return; }
+        chat = created;
+        pendingNew.current = { chat, pick, ready: false };
+      }
+      if (!pending?.ready) {
+        await whenReady(chat.id, wait); // then always send (hub presses Enter), like the picker's Send to new chat
+        if (pendingNew.current?.chat === chat) pendingNew.current.ready = true;
+      }
+      const res = await post(chat, true);
+      if (res.ok && pendingNew.current?.chat === chat) pendingNew.current = null;
+      say(await told(res, chat.title, true, true));
     } catch (e) { say(e instanceof Error && e.message.startsWith("The new chat") ? e.message : "Couldn't send to Agent Hub"); }
     check();
   };
   return <span className="mka-hub" ref={box}>
     <Btn size="sm" icon="external" data-testid="mka-send-chat" aria-haspopup="menu" aria-expanded={open} onClick={() => { check(); setForm(null); setOpen(o => !o); }}>Send to chat</Btn>
-    {open && <div className="mka-hub-menu" role="menu" data-testid="mka-chat-menu">
+    {open && <div className="mka-hub-menu" role="menu" data-testid="mka-chat-menu" ref={menu} style={menuPos ? { left: menuPos.left, top: menuPos.top } : undefined}>
       {hub.chats.length ? hub.chats.map(c => <button key={c.id} type="button" role="menuitem" className="mka-hub-row" data-testid="mka-chat-row" onClick={() => send(c)}>{hub.names[c.agentId] ?? c.agentId} · {c.title}</button>)
         : <div className="mka-hub-empty">No open chats in Agent Hub</div>}
       {hub.chats.length > 0 && <label className="mka-hub-sendit" title="Off: the picture waits in the chat's prompt and you press Enter there. On: it is sent right away.">
