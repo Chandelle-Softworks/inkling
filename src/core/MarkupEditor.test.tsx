@@ -282,3 +282,42 @@ describe("MarkupEditor Shapes tool", () => {
     expect(darker("not a color")).toBe("#1a1a1a");
   });
 });
+
+describe("Raster image layer controls", () => {
+  it("selects an image and records opacity and flips without changing its source or geometry", async () => {
+    const el = new Image();
+    const original: Item = { t: "img", x: 20, y: 20, w: 100, h: 80, color: "#000", el };
+    let seen: Item[] = [];
+    function Host() {
+      const [items, set] = useState([original]); seen = items;
+      return <MarkupEditor img="data:image/png;base64,x" items={items} setItems={f => set(f)} onUndo={() => {}} onRedo={() => {}} pad={NOPAD} setPad={() => {}} active hint={false} />;
+    }
+    if (!("PointerEvent" in window)) (window as unknown as { PointerEvent: unknown }).PointerEvent = class extends MouseEvent {};
+    render(<Host />); await act(async () => {});
+    expect(screen.queryByLabelText("Image layer opacity")).toBeNull();
+    vi.spyOn(canvas(), "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 640, height: 480, right: 640, bottom: 480, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(canvas(), { button: 0, clientX: 60, clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(canvas(), { clientX: 60, clientY: 60, pointerId: 1 });
+    fireEvent.change(screen.getByLabelText("Image layer opacity"), { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Flip horizontal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Flip vertical" }));
+    expect(seen[0]).toMatchObject({ ...original, opacity: 0.45, flipX: true, flipY: true });
+    expect(seen[0].el).toBe(el);
+    expect(original.opacity).toBeUndefined();
+  });
+
+  it("applies the opacity and flip only to the selected layer's pixels during flattening", () => {
+    const c = document.createElement("canvas");
+    const alpha: number[] = [];
+    const g = { globalAlpha: 1, clearRect: vi.fn(), fillRect: vi.fn(), save: vi.fn(), translate: vi.fn(), scale: vi.fn(),
+      drawImage: vi.fn(() => alpha.push(g.globalAlpha)), restore: vi.fn(() => { g.globalAlpha = 1; }) };
+    vi.mocked(c.getContext).mockReturnValue(g as unknown as CanvasRenderingContext2D);
+    const layer: Item = { t: "img", el: new Image(), x: 20, y: 30, w: 100, h: 80, color: "#000" };
+    draw(c, null, [{ ...layer, opacity: 0.4, flipX: true }, layer], -1);
+    expect(alpha).toEqual([0.4, 1]);
+    expect(g.translate).toHaveBeenCalledWith(70, 70);
+    expect(g.scale).toHaveBeenCalledWith(-1, 1);
+    expect(g.drawImage).toHaveBeenNthCalledWith(1, layer.el, -50, -40, 100, 80);
+    expect(g.drawImage).toHaveBeenNthCalledWith(2, layer.el, 20, 30, 100, 80);
+  });
+});
