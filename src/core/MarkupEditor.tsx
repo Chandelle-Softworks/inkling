@@ -52,6 +52,8 @@ function shapePath(g: CanvasRenderingContext2D, kind: ShapeKind, bx: number, by:
 }
 const DOTS = ["#e5262b", "#f2a900", "#2e9e44", "#2f5a96", "#111111"];
 
+const imageOpacity = (value: number | undefined) => value !== undefined && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+
 /** `layer` = a live layer (live.ts): items are already px, the canvas stays see-through (or gets `under`, the host's snapshot, for an export), `scale`
  *  draws at a higher resolution, `lw` = the line width. */
 export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items: Item[], sel: number, pad = { t: 0, l: 0 }, hide = -1,
@@ -68,7 +70,17 @@ export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items:
   items.forEach((it, i) => {
     if (i === hide || it.hidden) return;
     g.strokeStyle = g.fillStyle = it.color; g.lineWidth = lw; g.lineCap = g.lineJoin = "round";
-    if (it.t === "img" && it.el) g.drawImage(it.el, it.x, it.y, it.w, it.h);
+    if (it.t === "img" && it.el) {
+      g.save();
+      try {
+        g.globalAlpha *= imageOpacity(it.opacity);
+        if (it.flipX || it.flipY) {
+          g.translate(it.x + it.w / 2, it.y + it.h / 2);
+          g.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
+          g.drawImage(it.el, -it.w / 2, -it.h / 2, it.w, it.h);
+        } else g.drawImage(it.el, it.x, it.y, it.w, it.h);
+      } finally { g.restore(); }
+    }
     else if (it.t === "box") g.strokeRect(it.x, it.y, it.w, it.h);
     else if (it.t === "ellipse") { g.beginPath(); g.ellipse(it.x + it.w / 2, it.y + it.h / 2, Math.abs(it.w) / 2, Math.abs(it.h) / 2, 0, 0, Math.PI * 2); g.stroke(); }
     else if (it.t === "line") { g.beginPath(); g.moveTo(it.x, it.y); g.lineTo(it.x + it.w, it.y + it.h); g.stroke(); }
@@ -582,6 +594,9 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const displayScale = canvasScale ?? fitScale * (zoom || 1);
   view.current = { displayScale, fitScale };
   const textBackground = items[sel]?.t === "text" ? items[sel].background ?? (items[sel].tip ? items[sel].color : "none") : background;
+  const selectedImage = items[sel]?.t === "img" ? items[sel] : null;
+  const editImage = (changes: { opacity?: number; flipX?: boolean; flipY?: boolean }) =>
+    setItems(v => v.map((it, i) => i === sel && it.t === "img" ? { ...it, ...changes } : it));
   const ed = <div className="srv-ed" data-testid="srv-editor">
     <div className="srv-bar" role="toolbar" aria-label={viewOnly ? "View tools" : "Markup tools"}>
       {!viewOnly && <>{live && T("interact", "Interact: use the chart itself (hover, zoom, its own menus)", "✋", "mk-interact")}{T("select", "Select, move, resize", cursorIcon)}
@@ -592,6 +607,14 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!markOn} aria-label="Symbols" aria-expanded={drawerOpen && drawerKind === "marks"} data-testid="mk-shapes" title="Symbols: filled shapes and stickers (click to stamp, drag to size)"
           onClick={() => { if (!markOn) lastMark.pick(); openMenu("marks"); }}>{(markOn ?? lastMark).glyph}{caret}</Btn></span>
       {initialsBox}
+      {selectedImage && <span className="mk-background" role="group" aria-label="Image layer controls">
+        <label>Opacity <select aria-label="Image layer opacity" value={Math.round(imageOpacity(selectedImage.opacity) * 100)}
+          onChange={e => editImage({ opacity: Number(e.target.value) / 100 })}>
+          {Array.from({ length: 21 }, (_, i) => i * 5).map(percent => <option key={percent} value={percent}>{percent}%</option>)}
+        </select></label>
+        <Btn size="sm" pressed={!!selectedImage.flipX} onClick={() => editImage({ flipX: !selectedImage.flipX })}>Flip horizontal</Btn>
+        <Btn size="sm" pressed={!!selectedImage.flipY} onClick={() => editImage({ flipY: !selectedImage.flipY })}>Flip vertical</Btn>
+      </span>}
       {T("pen", "Draw", "✎")}
       {T("erase", "Eraser: click or drag across marks to remove them", "⌫")}
       <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" aria-label="Drawing color" aria-expanded={isOpen("color")} data-testid="mk-color" title="Drawing color" onClick={() => openMenu("color")}><span className="mk-swatch" style={{ background: color }} />{caret}</Btn>
