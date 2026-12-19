@@ -1,10 +1,10 @@
-# Markup
+# Inkling (formerly Markup)
 
 Mark up any image in the browser: Comment (a label with its own arrow), text (white plate + border by default), a Shapes drawer
 (arrow, line, rectangle, circle) and a Symbols drawer (filled shapes, stickers) that slide down under the toolbar, Draw (pen), eraser; every tool is the same square button (✔ ✘ 🚫 ❓ › with optional initials; the chevron turns), an eraser, undo / redo. The page crops to what you drew.
 Paste (Ctrl+V) or open a picture, mark it up, Copy or Save PNG. Everything stays in your browser.
 
-**Use it:** https://chandelle-softworks.github.io/markup/ · Edge: ⋯ > Apps > Install this site as an app (then "Open with > Markup" works for
+**Use it:** https://chandelle-softworks.github.io/inkling/ · Edge: ⋯ > Apps > Install this site as an app (then "Open with > Inkling" works for
 images, and the clipboard permission sticks, so it opens with the picture on your clipboard).
 
 ## Layout

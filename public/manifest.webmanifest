@@ -1,7 +1,7 @@
 {
-  "id": "/markup/",
-  "name": "Markup",
-  "short_name": "Markup",
+  "id": "/inkling/",
+  "name": "Inkling",
+  "short_name": "Inkling",
   "description": "Mark up any image: arrows, boxes, pen, text, labels, shapes, stickers.",
   "start_url": "./",
   "scope": "./",

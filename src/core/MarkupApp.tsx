@@ -139,7 +139,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
 
   return <div className="mka" data-testid="markup-app">
     <div className="mka-top">
-      <h1>Markup</h1>
+      <h1>Inkling</h1>
       <Btn size="sm" variant="ghost" icon="plus" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}>New</Btn>
       <label className="btn btn-sm btn-ghost mka-open"><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readPicture(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
       <Btn size="sm" variant="ghost" icon="files" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>

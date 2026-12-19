@@ -561,7 +561,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const win = window.open("", "", `popup,width=${Math.round(w)},height=${Math.round(h)}`);
     if (!win) { alert("The browser blocked the new window. Allow popups for this site and try again."); return; }
     const d = win.document;
-    d.title = "Markup";
+    d.title = "Inkling";
     for (const a of Array.from(document.documentElement.attributes)) d.documentElement.setAttribute(a.name, a.value);
     document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>('link[rel="stylesheet"], style').forEach(n => {
       const c = n.cloneNode(true) as HTMLLinkElement | HTMLStyleElement;
