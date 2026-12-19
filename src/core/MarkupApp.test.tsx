@@ -26,9 +26,19 @@ describe("MarkupApp", () => {
     expect(screen.queryByTestId("mk-copy")).toBeNull();   // one Copy: the header's
   });
 
+  it("uses the dock: labelled tools in a floating toolbar, view controls apart", () => {
+    render(<MarkupApp />);
+    expect(screen.getByTestId("srv-editor").classList.contains("mk-dock")).toBe(true);
+    const dock = screen.getByRole("toolbar", { name: "Inkling tools" });
+    for (const l of ["Select", "Comment", "Text", "Shapes", "Symbols", "Draw", "Eraser"]) expect(dock.textContent).toContain(l);
+    expect(screen.getByRole("toolbar", { name: "View" }).textContent).toContain("Fit");
+  });
+
   it("text boxes start with a colored background; stickers (check / X) take remembered initials", async () => {
     localStorage.removeItem("markup-initials");
     render(<MarkupApp />);
+    expect(screen.queryByTestId("mk-float-text")).toBeNull();   // the dock shows the text background only while it applies
+    await act(async () => { screen.getByRole("button", { name: "Text label" }).click(); });
     expect(screen.getByRole("button", { name: "Color" }).getAttribute("aria-pressed")).toBe("true");
     await act(async () => { screen.getByTestId("mk-shapes").click(); });
     for (const k of ["check", "x", "no", "question", "chevron"]) expect(screen.getByTestId(`mk-sticker-${k}`)).toBeTruthy();

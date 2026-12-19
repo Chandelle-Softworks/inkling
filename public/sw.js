@@ -1,5 +1,5 @@
 // Offline after the first visit: network first (so a deploy shows up on the next open), the last good copy when offline.
-const C = "markup-v1";
+const C = "inkling-v1";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", e => {

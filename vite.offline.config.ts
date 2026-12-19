@@ -8,11 +8,11 @@ function inlineAll(): Plugin {
     name: "markup-inline-all",
     enforce: "post",
     transformIndexHtml(html) {
-      const icon = "data:image/svg+xml;base64," + readFileSync("public/markup-icon.svg").toString("base64");
+      const icon = "data:image/svg+xml;base64," + readFileSync("public/inkling-icon.svg").toString("base64");
       return html.replace(/<link rel="manifest"[^>]*>\n?/, "").replace(/<link rel="preconnect"[^>]*>\n?/g, "")
         .replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>\n?/, "")
         .replace(/<script>if \("serviceWorker"[^<]*<\/script>\n?/, "")
-        .replace('href="markup-icon.svg"', `href="${icon}"`);
+        .replace('href="inkling-icon.svg"', `href="${icon}"`);
     },
     generateBundle(_o, bundle) {
       const page = Object.values(bundle).find(f => f.type === "asset" && f.fileName.endsWith(".html"));

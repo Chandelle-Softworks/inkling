@@ -10,6 +10,9 @@ import { contentBox } from "./geom";
 interface Doc { img: string; blank: boolean; now: Item[]; past: Item[][]; fut: Item[][]; pad: Pad }
 
 /** A white page for a blank start (the editor draws on a picture). */
+/** Inky, Inkling's mark: an ink drop with a face on a mint swoosh (public/inkling-icon.svg is the same drawing). */
+const INKY = <svg width="28" height="28" viewBox="0 0 64 64" role="img" aria-label="Inkling"><rect width="64" height="64" rx="15" fill="#1a2340" /><path d="M32 12c7 10 13 17 13 25a13 13 0 01-26 0c0-8 6-15 13-25z" fill="#fff4e0" /><circle cx="27" cy="38" r="2.4" fill="#1a2340" /><circle cx="37" cy="38" r="2.4" fill="#1a2340" /><path d="M28 44q4 3 8 0" stroke="#1a2340" strokeWidth="2" fill="none" strokeLinecap="round" /><path d="M14 54q9-5 18 0t18 0" stroke="#3ee6b0" strokeWidth="3.5" fill="none" strokeLinecap="round" /><path d="M50 12l1.4 3 3 1.4-3 1.4-1.4 3-1.4-3-3-1.4 3-1.4z" fill="#ff6fb5" /></svg>;
+
 export function blankPage(w = 1600, h = 1000): string {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const g = c.getContext("2d"); if (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); }
@@ -122,7 +125,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
   const copy = async () => { const e = await copyPicture(await flat()); setMsg(e || "Copied to the clipboard"); };
   const save = async () => {
     const url = URL.createObjectURL(await canvasBlob(await flat()));
-    const a = document.createElement("a"); a.href = url; a.download = `markup-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.png`; a.click();
+    const a = document.createElement("a"); a.href = url; a.download = `inkling-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.png`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000); setMsg("Saved a PNG to Downloads");
   };
   // Edge refuses clipboard reads outright for the offline file (file://, no prompt, policy or not): say Ctrl+V, which always works.
@@ -139,18 +142,22 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
 
   return <div className="mka" data-testid="markup-app">
     <div className="mka-top">
-      <h1>Inkling</h1>
-      <Btn size="sm" variant="ghost" icon="plus" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}>New</Btn>
-      <label className="btn btn-sm btn-ghost mka-open"><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readPicture(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
-      <Btn size="sm" variant="ghost" icon="files" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
-      <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
-      <Btn size="sm" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
-      {extraActions?.(getPng, setMsg)}
-      <Btn size="sm" variant="ghost" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}>Border</Btn>
+      <span className="mka-brand">{INKY}<h1>Inkling</h1></span>
+      <span className="mka-acts">
+        <Btn size="sm" variant="ghost" icon="plus" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}>New</Btn>
+        <label className="btn btn-sm btn-ghost mka-open"><span className="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M4 7h6l2 2h8v9H4z" /></svg></span><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readPicture(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
+        <Btn size="sm" variant="ghost" icon="paste" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
+        <Btn size="sm" variant="ghost" icon="border" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}>Border</Btn>
+      </span>
       <span className="mka-msg" role="status">{msg}</span>
+      <span className="mka-acts">
+        {extraActions?.(getPng, setMsg)}
+        <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
+        <Btn size="sm" variant="primary" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
+      </span>
     </div>
     <div className="mka-ed">
-      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} />
+      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} layout="dock" hint={false} />
     </div>
   </div>;
 }

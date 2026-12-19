@@ -11,6 +11,7 @@ images, and the clipboard permission sticks, so it opens with the picture on you
 ## Layout
 - `src/core/`: the editor and the app. Self-contained so a host app can embed it: core imports only React, its own files
   and `../ui` (guard `src/core/selfcontained.test.ts`).
+- `MarkupEditor layout="dock"` (the Inkling app): canvas fills the editor, labelled tools float in a dock at the bottom (drawers and the colour menu open upward), view controls in a pill top right, the text background in a pill over the dock only while Text / Comment is on or a text box is selected. `layout="bar"` (default) is the classic toolbar for hosts. Tool icons are line SVGs (`ICONS` in MarkupEditor.tsx), each tool its own colour (editor.css); no emoji in the chrome. Brand: Inky (ink drop mascot), colours midnight ink #1a2340, cream #fff4e0, mint #3ee6b0, pink #ff6fb5; app chrome uses the Chandelle house tokens (src/base.css).
 - `src/core/live.ts`: the live layer: `MarkupEditor live={...}` draws marks over a host's live content (interactive chart) instead of a picture, stores them in the
   content's units (data / pinned to anchors such as ROIs), Interact tool passes the pointer through, `api` + `onContext` serve the host's own menus, `flattenLive` exports.
 - `src/ui.tsx`: this repo's buttons / file input / clipboard helpers (a host app that embeds core supplies its own `ui` with the same exports).
