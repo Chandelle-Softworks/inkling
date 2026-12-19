@@ -1,4 +1,4 @@
-// The adapter keeps the Compendium's Btn contract the core relies on: icon-only = aria-label, pressed = aria-pressed.
+// The adapter keeps the Btn contract the core relies on: icon-only = aria-label, pressed = aria-pressed.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Btn } from "./ui";

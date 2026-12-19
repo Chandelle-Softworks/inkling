@@ -1,4 +1,4 @@
-/* Tokens + buttons for the standalone app (the Compendium supplies its own). Light and dark follow the system. */
+/* Tokens + buttons for the standalone app (a host app supplies its own). Light and dark follow the system. */
 :root { color-scheme: light dark; --accent: #1f4f9e; --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent); --ink: #1c2430; --muted: #5b6575;
   --line: #d8dee8; --panel: #fff; --panel2: #f3f5f9; --card: #fff; --bg: #f4f6f9; --btn-h: 34px; --btn-h-sm: 28px;
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); font: 14px/1.4 Roboto, system-ui, sans-serif; color: var(--ink); }

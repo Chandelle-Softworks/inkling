@@ -1,5 +1,5 @@
 // The Markup repo's side of the adapter: src/core imports its buttons, file picker and clipboard / PNG helpers only from "../ui".
-// The Compendium has its own ui.ts (its design-system Btn, file picker); keep these exports and props in step with it.
+// A host app that embeds core supplies its own ui module (its own Btn, file picker); keep these exports and props in step with it.
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 
 const GLYPH: Record<string, string> = { plus: "+", minus: "−", files: "⧉", copy: "⧉", download: "⤓", undo: "↶", redo: "↷", trash: "🗑", external: "↗", contract: "↙" };
@@ -15,7 +15,7 @@ export function Btn({ variant = "secondary", size = "md", icon, pressed, label, 
   </button>;
 }
 
-/** A file input that hands over the picked files (the Compendium's also offers its server file picker). */
+/** A file input that hands over the picked files (a host app's may also offer its own file picker). */
 export function PickerInput({ onFiles, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "onChange"> & { onFiles: (f: File[]) => void }) {
   return <input {...rest} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ""; if (fs.length) onFiles(fs); }} />;
 }

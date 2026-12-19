@@ -107,7 +107,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
     return () => window.removeEventListener("paste", onPaste, true);
   }, [usePicture]);
 
-  // same undo / redo stacks as the Table 2 card (keep = a drag step, false = undo)
+  // same undo / redo stacks as the embedded editor (keep = a drag step, false = undo)
   const setItems = useCallback((f: (x: Item[]) => Item[], keep?: boolean) => setDoc(o => {
     if (keep === false) return o.past.length ? { ...o, now: o.past[o.past.length - 1], past: o.past.slice(0, -1), fut: [o.now, ...o.fut] } : o;
     const now = f(o.now);
