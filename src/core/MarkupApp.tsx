@@ -2,12 +2,15 @@
 // picture on the clipboard (or a blank white page), Ctrl+V on a blank page makes the pasted picture the page (later pastes land as layers,
 // the editor's own behavior), Open image replaces the page, Copy / Save PNG get the result out. State lives only in this tab.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { MarkupEditor, NOPAD, flattenMarkup } from "./MarkupEditor";
+import { MarkupEditor, NOPAD, flattenMarkup, itemsAtPad } from "./MarkupEditor";
 import { Btn, PickerInput, canvasBlob, copyPicture } from "../ui";
 import type { Item, Pad } from "./types";
 import { contentBox } from "./geom";
 
 interface Doc { img: string; blank: boolean; now: Item[]; past: Item[][]; fut: Item[][]; pad: Pad }
+/** The picture and its marks as data: `img` = the picture (a data URL), drawn at (pad.l, pad.t) of the flattened picture; `items` = the marks,
+ *  in the flattened picture's pixels. */
+export interface MarkupMarks { img: string; items: Item[]; pad: Pad }
 
 /** A white page for a blank start (the editor draws on a picture). */
 export function blankPage(w = 1600, h = 1000): string {
@@ -51,8 +54,9 @@ export interface MarkupAppProps {
   initialPicture?: () => Promise<Blob | null>;
   /** Status message shown when initialPicture's picture opened. */
   initialPictureNote?: string;
-  /** Host buttons next to Copy / Save: getPng = the flattened picture (with the border when on), say = the status message. */
-  extraActions?: (getPng: () => Promise<Blob>, say: (msg: string) => void) => ReactNode;
+  /** Host buttons next to Copy / Save: getPng = the flattened picture (with the border when on), say = the status message,
+   *  getMarks = the picture and its marks as data, for a host that needs more than the flat PNG. */
+  extraActions?: (getPng: () => Promise<Blob>, say: (msg: string) => void, getMarks: () => MarkupMarks) => ReactNode;
 }
 export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote = "Opened the picture", extraActions }: MarkupAppProps = {}) {
   const [doc, setDoc] = useState<Doc>(() => fresh(blankPage(), true));
@@ -145,7 +149,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
       <Btn size="sm" variant="ghost" icon="files" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
       <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
       <Btn size="sm" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
-      {extraActions?.(getPng, setMsg)}
+      {extraActions?.(getPng, setMsg, () => ({ img: doc.img, items: itemsAtPad(doc.now, doc.pad), pad: doc.pad }))}
       <Btn size="sm" variant="ghost" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}>Border</Btn>
       <span className="mka-msg" role="status">{msg}</span>
     </div>
