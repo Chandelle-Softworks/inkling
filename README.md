@@ -2,6 +2,8 @@
 
 Mark up any image in the browser: arrows, boxes, pen, text (white plate + border by default), labels with their own arrow,
 shapes, stickers (with optional initials; the chevron can be turned), an eraser, undo / redo. The page crops to what you drew.
+Works with a stylus (S Pen, Surface pen): pressure-sensitive Draw, the side button or eraser end erases, and a resting palm is ignored.
+
 Paste (Ctrl+V) or open a picture, mark it up, Copy or Save PNG. Everything stays in your browser — nothing is uploaded.
 
 **Use it:** https://chandelle-softworks.github.io/inkling/ — in Edge: … > Apps > Install this site as an app (then "Open with > Inkling" works for

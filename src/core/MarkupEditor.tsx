@@ -88,6 +88,11 @@ export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items:
       if (it.text) { g.font = initialsFont(h); g.textBaseline = "bottom"; g.fillText(it.text, x + w * 1.02, y + h); }
     }
     else if (it.t === "shape") { shapePath(g, it.shape || "star", it.x, it.y, it.w, it.h); g.fill(); g.strokeStyle = darker(it.color); g.lineWidth = Math.max(1.5, lw * 0.5); g.stroke(); }
+    else if (it.t === "pen" && it.pts && it.pw?.length === it.pts.length && it.pts.length > 1) {   // a stylus stroke: each piece as thick as the pressure there
+      const base = g.lineWidth, p = it.pts, w = it.pw;
+      for (let k = 1; k < p.length; k++) { g.beginPath(); g.lineWidth = base * (0.35 + 1.3 * (w[k - 1] + w[k]) / 2); g.moveTo(p[k - 1][0], p[k - 1][1]); g.lineTo(p[k][0], p[k][1]); g.stroke(); }
+      g.lineWidth = base;
+    }
     else if (it.t === "pen" && it.pts) { g.beginPath(); it.pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
     else if (it.t === "arrow") {
       const x2 = it.x + it.w, y2 = it.y + it.h, a = Math.atan2(it.h, it.w), hl = lw * 5;
@@ -370,6 +375,12 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const kindOf = (it: Item): Tool => it.t === "shape" ? (STICKERS.some(s => s.k === it.shape) ? "sticker" : "shape") : it.t === "text" ? (it.tip ? "label" : "text") : it.t === "img" ? "select" : it.t;
   /** A drawing tool over a placed mark of its own kind doesn't place another one (double-click edits it); Shift places anyway. */
   const sameKindAt = (x: number, y: number) => eraseHit(x, y, it => kindOf(it) === tool);
+  const penAt = useRef(0);   // when a stylus (S Pen, Surface pen) last touched or hovered: palm rejection ignores fingers for a moment after
+  const penErase = useRef(false);   // this stroke erases: the pen's eraser end or its side button is held
+  /** A stylus's pressure, or undefined for a mouse / finger / a pen that reports none (0.5 = no data in the spec). */
+  const pressure = (e: React.PointerEvent | PointerEvent) => (e.pointerType === "pen" && e.pressure > 0 && e.pressure !== 0.5 ? e.pressure : undefined);
+  /** Palm rejection: a touch while a pen is in use (or was in the last 1.5 s) is a resting hand, not a mark. */
+  const palm = (e: React.PointerEvent) => { if (e.pointerType === "pen") { penAt.current = Date.now(); return false; } return e.pointerType === "touch" && Date.now() - penAt.current < 1500; };
   const made = useRef<{ i: number; t: number }[]>([]);   // marks placed by recent clicks: a double-click takes them back
   /** Open the inline text box right under the pointer (i = the label being re-edited, -1 = a new one). */
   const openText = (e: { clientX: number; clientY: number }, x: number, y: number, i = -1, tip?: [number, number]) => {
@@ -392,6 +403,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   } : null;
   /** Right-click with a drawing tool on or near an anchor: the host's own menu (with Interact the live content hears the click itself). */
   const context = (e: React.MouseEvent) => {
+    if (Date.now() - penAt.current < 1500) { e.preventDefault(); return; }   // the S Pen's side button erases; it must not open a menu
     if (!live?.onContext || tool === "interact" || viewOnly) return;
     const pin = live.nearest?.(at(e)); if (!pin) return;
     e.preventDefault(); live.onContext(pin, { clientX: e.clientX, clientY: e.clientY });
@@ -408,6 +420,14 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   };
   const down = (e: React.PointerEvent) => {
     if (tool === "interact" || viewOnly) return;
+    if (palm(e)) return;
+    // The pen's eraser end (buttons 32) or side button (S Pen: buttons 2) erases, whatever tool is on.
+    penErase.current = e.pointerType === "pen" && ((e.buttons & 32) !== 0 || (e.buttons & 2) !== 0 || e.button === 5 || e.button === 2);
+    if (penErase.current) {
+      const [x, y] = at(e); (e.target as Element).setPointerCapture?.(e.pointerId); setSel(-1); e.preventDefault();
+      const i = eraseHit(x, y); setItems(v => (i >= 0 ? v.filter((_, k) => k !== i) : v));
+      drag.current = { mode: "erase", x, y, i: -1 }; return;
+    }
     if ((e.target as HTMLElement).closest("textarea")) return;
     if (tx) { commitText(); return; }
     const [x, y] = at(e);
@@ -444,12 +464,14 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     // Re-save the current white space with every new mark so drawing in it cannot reset the padding.
     setPad({ ...padRef.current });
     setItems(v => [...v, tool === "sticker" ? { t: "shape", shape: sticker, x, y, w: 0, h: 0, color, ...(initials.trim() ? { text: initials.trim() } : {}) }
-      : tool === "shape" ? { t: "shape", shape, x, y, w: 0, h: 0, color } : { t: tool, x, y, w: 0, h: 0, color, pts: tool === "pen" ? [[x, y]] : undefined }]);
+      : tool === "shape" ? { t: "shape", shape, x, y, w: 0, h: 0, color }
+      : { t: tool, x, y, w: 0, h: 0, color, pts: tool === "pen" ? [[x, y]] : undefined, ...(tool === "pen" && pressure(e) !== undefined ? { pw: [pressure(e)!] } : {}) }]);
     drag.current = { mode: "new", x, y, i: items.length };
     made.current = [...made.current.filter(m => Date.now() - m.t < 600), { i: items.length, t: Date.now() }];
   };
   const move = (e: React.PointerEvent) => {
     if (tool === "interact" && !drag.current) return;
+    if (palm(e)) return;
     hover.current = at(e);
     const d = drag.current;
     if (!d) { const c = cv.current; if (c && tool !== "select" && tool !== "erase" && tool !== "label") { const [hx, hy] = at(e); c.style.cursor = !e.shiftKey && sameKindAt(hx, hy) >= 0 ? "not-allowed" : ""; } return; }
@@ -458,7 +480,12 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     setItems(v => v.map((it, k) => {
       if (k !== d.i) return it;
       if (d.mode === "new") {
-        if (it.t === "pen") return { ...it, pts: [...(it.pts || []), [x, y]] };
+        if (it.t === "pen") {   // a stylus sends many points per frame: take them all (getCoalescedEvents) so fast strokes stay smooth
+          const evs = (e.pointerType === "pen" && e.nativeEvent.getCoalescedEvents?.()) || [], pts = evs.length ? evs.map(c => at(c)) : [[x, y] as [number, number]];
+          if (!it.pw) return { ...it, pts: [...(it.pts || []), ...pts] };
+          const ps = evs.length ? evs.map(c => pressure(c) ?? 0.5) : [pressure(e) ?? 0.5];
+          return { ...it, pts: [...(it.pts || []), ...pts], pw: [...it.pw, ...ps] };
+        }
         if (it.t === "shape") { const s = Math.max(Math.abs(x - it.x), Math.abs(y - it.y)); return { ...it, w: x < it.x ? -s : s, h: y < it.y ? -s : s }; }   // a shape stays square-boxed: its drag sets the size
         return { ...it, w: x - it.x, h: y - it.y };
       }
@@ -472,7 +499,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   };
   /** Pointer up: a shape that was only clicked (no drag) becomes the default size (3% of the picture's width) centred on the click. */
   const up = () => {
-    const d = drag.current; drag.current = null; projection.current = null; setFitTick(n => n + 1);
+    const d = drag.current; drag.current = null; penErase.current = false; projection.current = null; setFitTick(n => n + 1);
     if ((d?.mode !== "new" && d?.mode !== "size") || items[d.i]?.t !== "shape") return;
     const s = Math.max(16, Math.round((base?.naturalWidth || 900) * 0.03));
     // a shape dragged up / left has negative w / h: store its box normalized, so the resize handle (bottom right) is always on the corner it shows
