@@ -42,11 +42,21 @@ jobs:
           $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2($pfx, $pw)
           New-Item -ItemType Directory -Force apps/desktop/dist | Out-Null
           [IO.File]::WriteAllBytes("apps/desktop/dist/Inkling.cer", $cert.Export("Cert"))
-          "CSC_LINK=$pfx" >> $env:GITHUB_ENV; "CSC_KEY_PASSWORD=$pw" >> $env:GITHUB_ENV
           "::add-mask::$pw"
+          "INKLING_PFX=$pfx" >> $env:GITHUB_ENV; "INKLING_PFX_PW=$pw" >> $env:GITHUB_ENV
+      # electron-builder's bundled signtool (winCodeSign 2.6.0) fails on appx here ("A required function is not present"),
+      # so it packs unsigned and the Windows SDK's signtool signs afterwards
       - name: Build the MSIX package
         run: npx electron-builder --win appx --publish never
         working-directory: apps/desktop
+      - name: Sign it
+        shell: pwsh
+        run: |
+          $st = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          Get-ChildItem apps/desktop/dist/*.appx | ForEach-Object {
+            & $st.FullName sign /fd SHA256 /f $env:INKLING_PFX /p $env:INKLING_PFX_PW /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+            if ($LASTEXITCODE) { throw "signtool failed on $($_.Name)" }
+          }
       - name: Install instructions
         shell: pwsh
         run: |
