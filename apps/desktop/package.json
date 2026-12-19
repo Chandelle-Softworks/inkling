@@ -1,0 +1,16 @@
+{
+  "name": "inkling-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Inkling for Windows: the offline Inkling page in its own window, packaged as an MSIX.",
+  "author": "Chandelle Softworks",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win appx --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}

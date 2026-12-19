@@ -1,0 +1,17 @@
+{
+  "name": "inkling-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Inkling for Android: the Inkling page bundled in a Capacitor app (works offline).",
+  "scripts": {
+    "sync": "cap add android 2>/dev/null; capacitor-assets generate --android && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.2.0"
+  }
+}

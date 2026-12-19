@@ -1,0 +1,112 @@
+# Standalone apps: Inkling.appx (Windows MSIX package, self-signed) and Inkling.apk (Android).
+# Runs on pull requests that touch the apps, on demand, and on a version tag (vX.Y.Z), which also attaches both to that tag's release.
+# Signing (optional secrets; without them each run makes a throwaway certificate / uses the debug key):
+#   WINDOWS_PFX_BASE64 + WINDOWS_PFX_PASSWORD: scripts/make-windows-cert.ps1 makes them (subject CN=Chandelle Softworks)
+#   ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD + ANDROID_KEY_ALIAS: see apps/README.md
+name: apps
+on:
+  pull_request: { paths: ["apps/**", ".github/workflows/apps.yml", "src/**", "public/**"] }
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:offline
+      - name: Copy the offline page into the app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force apps/desktop/app | Out-Null
+          Copy-Item dist-offline/Markup.html apps/desktop/app/Markup.html
+      - run: npm install --no-audit --no-fund
+        working-directory: apps/desktop
+      - name: Signing certificate
+        shell: pwsh
+        env: { PFX_B64: "${{ secrets.WINDOWS_PFX_BASE64 }}", PFX_PW: "${{ secrets.WINDOWS_PFX_PASSWORD }}" }
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "inkling.pfx"
+          if ($env:PFX_B64) {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64)); $pw = $env:PFX_PW
+          } else {
+            Write-Host "No WINDOWS_PFX_BASE64 secret: making a throwaway self-signed certificate for this build"
+            $pw = [guid]::NewGuid().ToString()
+            $c = New-SelfSignedCertificate -Type Custom -Subject "CN=Chandelle Softworks" -KeyUsage DigitalSignature -FriendlyName "Inkling (throwaway)" `
+              -CertStoreLocation Cert:\CurrentUser\My -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+            Export-PfxCertificate -Cert $c -FilePath $pfx -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null
+          }
+          $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2($pfx, $pw)
+          New-Item -ItemType Directory -Force apps/desktop/dist | Out-Null
+          [IO.File]::WriteAllBytes("apps/desktop/dist/Inkling.cer", $cert.Export("Cert"))
+          "CSC_LINK=$pfx" >> $env:GITHUB_ENV; "CSC_KEY_PASSWORD=$pw" >> $env:GITHUB_ENV
+          "::add-mask::$pw"
+      - name: Build the MSIX package
+        run: npx electron-builder --win appx --publish never
+        working-directory: apps/desktop
+      - name: Install instructions
+        shell: pwsh
+        run: |
+          @"
+          Inkling for Windows
+          1. Trust the certificate once: right-click Inkling.cer > Install Certificate > Local Machine > Place all certificates in the following store > Trusted People.
+             (Or in an admin PowerShell: Import-Certificate -FilePath .\Inkling.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople)
+          2. Double-click the .appx for your PC (x64 for most, arm64 for Snapdragon) and press Install.
+          "@ | Set-Content apps/desktop/dist/INSTALL.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: inkling-windows, path: "apps/desktop/dist/*.appx\napps/desktop/dist/Inkling.cer\napps/desktop/dist/INSTALL.txt", if-no-files-found: error }
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Inkling $GITHUB_REF_NAME" --notes "Windows and Android builds attached."
+          gh release upload "$GITHUB_REF_NAME" apps/desktop/dist/*.appx apps/desktop/dist/Inkling.cer apps/desktop/dist/INSTALL.txt --clobber
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - name: Build the page for the app (relative paths, served from the APK)
+        run: npx vite build --base ./ --outDir apps/android/www --emptyOutDir
+      - run: npm install --no-audit --no-fund
+        working-directory: apps/android
+      - name: Android project, icons and splash
+        working-directory: apps/android
+        run: |
+          npx cap add android
+          npx capacitor-assets generate --android --iconBackgroundColor '#1a2340' --iconBackgroundColorDark '#1a2340' --splashBackgroundColor '#1a2340' --splashBackgroundColorDark '#1a2340'
+          npx cap sync android
+      - name: Build the APK
+        working-directory: apps/android/android
+        env: { KS_B64: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}", KS_PW: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}", KS_ALIAS: "${{ secrets.ANDROID_KEY_ALIAS }}" }
+        run: |
+          chmod +x gradlew
+          mkdir -p ../dist
+          if [ -n "$KS_B64" ]; then
+            ./gradlew --no-daemon assembleRelease
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/inkling.jks"
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/inkling.jks" --ks-pass env:KS_PW --ks-key-alias "$KS_ALIAS" --out ../dist/Inkling.apk "$RUNNER_TEMP/aligned.apk"
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret: building with the debug key (fine for sideloading; updates need the same key)"
+            ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../dist/Inkling.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: inkling-android, path: apps/android/dist/Inkling.apk, if-no-files-found: error }
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Inkling $GITHUB_REF_NAME" --notes "Windows and Android builds attached."
+          gh release upload "$GITHUB_REF_NAME" apps/android/dist/Inkling.apk --clobber
