@@ -1,0 +1,20 @@
+# Inkling apps
+
+Built by `.github/workflows/apps.yml` (Actions tab > apps > Run workflow, or push a `vX.Y.Z` tag to attach them to a release).
+
+## Windows (`inkling-windows` artifact)
+`Inkling-*.appx` (x64 and arm64, MSIX format) + `Inkling.cer` + `INSTALL.txt`. Electron shows the offline page (`dist-offline/Markup.html`) in its own window, with
+"Open with > Inkling" for pictures and clipboard access. Self-signed: trust `Inkling.cer` once (Local Machine > Trusted People), then double-click the `.appx`.
+Run `scripts/make-windows-cert.ps1` once (admin PowerShell) so every build is signed with the same certificate; until then each build makes a throwaway one,
+which has to be trusted again.
+
+## Android (`inkling-android` artifact)
+`Inkling.apk`: Capacitor with the page bundled in, so it works offline. Install by opening the APK on the phone (allow installs from that app when asked).
+Until a keystore is set, builds use the debug key. To sign with your own (keep the .jks safe: Android only updates an app signed with the same key):
+
+```sh
+keytool -genkeypair -v -keystore inkling.jks -alias inkling -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Chandelle Softworks"
+base64 -w0 inkling.jks | gh secret set ANDROID_KEYSTORE_BASE64 -R Chandelle-Softworks/inkling
+gh secret set ANDROID_KEYSTORE_PASSWORD -R Chandelle-Softworks/inkling
+echo inkling | gh secret set ANDROID_KEY_ALIAS -R Chandelle-Softworks/inkling
+```

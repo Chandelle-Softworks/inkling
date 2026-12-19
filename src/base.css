@@ -1,18 +1,26 @@
-/* Tokens + buttons for the standalone app (a host app supplies its own). Light and dark follow the system. */
-:root { color-scheme: light dark; --accent: #1f4f9e; --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent); --ink: #1c2430; --muted: #5b6575;
-  --line: #d8dee8; --panel: #fff; --panel2: #f3f5f9; --card: #fff; --bg: #f4f6f9; --btn-h: 34px; --btn-h-sm: 28px;
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); font: 14px/1.4 Roboto, system-ui, sans-serif; color: var(--ink); }
-@media (prefers-color-scheme: dark) { :root { --accent: #7aa7f0; --ink: #e6ebf2; --muted: #9aa5b5; --line: #3a4352; --panel: #1d232c; --panel2: #262d38; --card: #1d232c; --bg: #14181e; } }
-.sub2 { font-size: 12.5px; color: var(--muted); }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: var(--btn-h); padding: 6px 13px; font: inherit; font-weight: 500;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+/* Tokens + buttons for the standalone app (a host app supplies its own): the Chandelle house tokens. Light and dark follow the system. */
+:root { color-scheme: light dark; --accent: #0f6cbd; --accent-2: #2564cf; --accent-soft: #eff6fc; --accent-line: #bcd8f5; --on-accent: #fff;
+  --ink: #242424; --muted: #616161; --dim: #8a8886; --line: #d9d6d3; --panel: #fff; --panel2: #f4f4f4; --card: #fff; --bg: #f3f3f3; --btn-h: 36px; --btn-h-sm: 32px;
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+  font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: var(--ink); }
+@media (prefers-color-scheme: dark) { :root { --accent: #62adf2; --accent-2: #4d8fe0; --accent-soft: #1c3147; --accent-line: #2f5c88; --on-accent: #14141a;
+  --ink: #f1f1f3; --muted: #b3b3ba; --dim: #85858d; --line: #3b3b43; --panel: #2a2a31; --panel2: #33333a; --card: #2a2a31; --bg: #1b1b1f; } }
+.sub2 { font-size: 12px; color: var(--muted); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: var(--btn-h); padding: 6px 14px; font: inherit; font-weight: 500;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; transition: background .15s ease-out, border-color .15s ease-out; }
 .btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.btn:disabled { opacity: .5; cursor: not-allowed; }
-.btn-sm { min-height: var(--btn-h-sm); padding: 4px 9px; font-size: 12.5px; gap: 5px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-sm { min-height: var(--btn-h-sm); padding: 4px 10px; font-size: 12px; gap: 6px; }
 .btn-icon { width: var(--btn-h); height: var(--btn-h); padding: 0; }
 .btn-icon.btn-sm { width: var(--btn-h-sm); height: var(--btn-h-sm); }
-.btn .ico { font-size: 15px; line-height: 1; }
-.btn-secondary:hover:not(:disabled), .btn-secondary[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn-ghost { background: transparent; border-color: transparent; color: var(--accent); }
-.btn-ghost:hover:not(:disabled), .btn-ghost[aria-pressed="true"] { background: var(--accent-soft); }
+.btn .ico { display: inline-flex; line-height: 1; color: var(--muted); }
+.btn .ico svg { display: block; }
+.btn-secondary:hover:not(:disabled), .btn-secondary[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-primary .ico { color: var(--on-accent); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--ink); }
+.btn-ghost:hover:not(:disabled), .btn-ghost[aria-pressed="true"] { background: var(--panel2); }
+.btn-ghost[aria-pressed="true"] { color: var(--accent); }
+@media (pointer: coarse) { :root { --btn-h: 44px; --btn-h-sm: 40px; } }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
