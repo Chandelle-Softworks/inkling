@@ -1,4 +1,4 @@
-// Hosted build for GitHub Pages: https://shamgar1214.github.io/markup/ (base = the repo name).
+// Hosted build for GitHub Pages: https://chandelle-softworks.github.io/markup/ (base = the repo name).
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";

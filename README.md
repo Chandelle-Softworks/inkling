@@ -4,7 +4,7 @@ Mark up any image in the browser: arrows, boxes, pen, text (white plate + border
 shapes, stickers (with optional initials; the chevron can be turned), an eraser, undo / redo. The page crops to what you drew.
 Paste (Ctrl+V) or open a picture, mark it up, Copy or Save PNG. Everything stays in your browser — nothing is uploaded.
 
-**Use it:** https://shamgar1214.github.io/markup/ — in Edge: … > Apps > Install this site as an app (then "Open with > Markup" works for
+**Use it:** https://chandelle-softworks.github.io/markup/ — in Edge: … > Apps > Install this site as an app (then "Open with > Markup" works for
 images, and the clipboard permission sticks, so it opens with the picture on your clipboard).
 
 ## Layout
