@@ -1,9 +1,9 @@
-// The ONE markup editor (Josiah 2026-11-14, Depth SPEC 2b: "ONE markup editor everywhere"): a canvas over a figure with select / move / resize, arrow,
+// The ONE markup editor ("ONE markup editor everywhere"): a canvas over a figure with select / move / resize, arrow,
 // box, pen, text, a label maker (Label: click what you point at and type; the label is see-through and carries its own arrow, dragging the label
 // leaves the arrow's tip on its spot, the round handle re-aims it), five color dots + any color, undo / redo, delete, zoom - / Fit / +, + space
 // (room for comments), image layers (add, paste, drop), Shapes (a click stamps a filled star / circle / triangle / square / diamond in the color, a drag sizes it) and,
-// where the host gives `onCopy`, copy this figure with its markup. Used by the depth review's per-sensor review (SensorReview.tsx) and the Table 2 card
-// (web/src/cards/DepthTable2.tsx). Markup state lives with the host (lib/sensorstore.ts). flattenMarkup() draws a figure + its markup to one canvas.
+// where the host gives `onCopy`, copy this figure with its markup. Used by host apps that embed it and by the standalone Markup app.
+// Markup state lives with the host. flattenMarkup() draws a figure + its markup to one canvas.
 // Open in its own window (Josiah 2026-11-22): the same live editor moves into a popup window (a React portal, so markup state stays with the host and
 // every edit lands in the page); closing the popup or Bring back puts it back. The standalone Markup app (already its own window) passes popOut={false}.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -195,7 +195,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const items = live ? storedItems.map(it => toPx(it, live)) : itemsAtPad(storedItems, pad);
   const cv = useRef<HTMLCanvasElement>(null);
   // The film strip keeps its picked picture in sight by scrolling ITSELF sideways, only when the pick changes: scrollIntoView on every render
-  // scrolled the whole page to the strip (Compendium walk 2026-11-29 #19: the page jumped whenever the Bias step re-rendered).
+  // scrolled the whole page to the strip (the page jumped whenever the host re-rendered).
   const film = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = film.current, el = box?.querySelector<HTMLElement>(".mk-film-pic.on");

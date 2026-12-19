@@ -1,5 +1,5 @@
 // Agent Hub hand-off (CLAUDE.md CONTRACT, "Markup hand-off"; agent-hub Contract v29): open a ?img= shot from the hub, and send the flattened picture
-// to one of its live chats or to a new chat. All hub-specific code lives here, outside src/core (which is synced into the Compendium and stays generic).
+// to one of its live chats or to a new chat. All hub-specific code lives here, outside src/core (which stays generic so other apps can embed it).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Btn } from "./ui";
 import "./hub.css";
