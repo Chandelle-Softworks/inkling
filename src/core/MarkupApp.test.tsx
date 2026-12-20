@@ -26,6 +26,17 @@ describe("MarkupApp", () => {
     expect(screen.queryByTestId("mk-copy")).toBeNull();   // one Copy: the header's
   });
 
+  it("a frameless desktop window: the header drags the window and carries the host's window controls; a browser gets neither", () => {
+    const close = vi.fn();
+    const { unmount } = render(<MarkupApp windowControls={<button type="button" aria-label="Close" onClick={close} />} dragRegion={{ "data-tauri-drag-region": "" }} />);
+    const win = screen.getByRole("group", { name: "Window" });
+    fireEvent.click(screen.getByRole("button", { name: "Close" })); expect(close).toHaveBeenCalledOnce();
+    expect(win.parentElement?.hasAttribute("data-tauri-drag-region")).toBe(true);
+    expect(screen.getByRole("status").hasAttribute("data-tauri-drag-region")).toBe(true);
+    unmount(); render(<MarkupApp />);
+    expect(screen.queryByRole("group", { name: "Window" })).toBeNull();
+    expect(document.querySelector("[data-tauri-drag-region]")).toBeNull();
+  });
   it("uses the dock: labelled tools in a floating toolbar, view controls apart", () => {
     render(<MarkupApp />);
     expect(screen.getByTestId("srv-editor").classList.contains("mk-dock")).toBe(true);

@@ -56,8 +56,12 @@ export interface MarkupAppProps {
   initialPictureNote?: string;
   /** Host buttons next to Copy / Save: getPng = the flattened picture (with the border when on), say = the status message. */
   extraActions?: (getPng: () => Promise<Blob>, say: (msg: string) => void) => ReactNode;
+  /** A frameless desktop window's own controls (minimise / maximise / close), at the header's far right. */
+  windowControls?: ReactNode;
+  /** Attributes that make the header's empty space drag the window (e.g. Tauri's { "data-tauri-drag-region": "" }). */
+  dragRegion?: Record<string, string>;
 }
-export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote = "Opened the picture", extraActions }: MarkupAppProps = {}) {
+export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote = "Opened the picture", extraActions, windowControls, dragRegion }: MarkupAppProps = {}) {
   const [doc, setDoc] = useState<Doc>(() => fresh(blankPage(), true));
   const [msg, setMsg] = useState("");
   const [border, setBorderState] = useState(() => { try { return localStorage.getItem("markup.border") !== "0"; } catch { return true; } });
@@ -141,20 +145,21 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
   };
 
   return <div className="mka" data-testid="markup-app">
-    <div className="mka-top">
-      <span className="mka-brand">{INKY}<h1>Inkling</h1></span>
+    <div className={`mka-top${windowControls ? " mka-frameless" : ""}`} {...dragRegion}>
+      <span className="mka-brand" {...dragRegion}>{INKY}<h1>Inkling</h1></span>
       <span className="mka-acts">
         <Btn size="sm" variant="ghost" icon="plus" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}>New</Btn>
         <label className="btn btn-sm btn-ghost mka-open"><span className="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M4 7h6l2 2h8v9H4z" /></svg></span><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readPicture(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
         <Btn size="sm" variant="ghost" icon="paste" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
         <Btn size="sm" variant="ghost" icon="border" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}>Border</Btn>
       </span>
-      <span className="mka-msg" role="status">{msg}</span>
+      <span className="mka-msg" role="status" {...dragRegion}>{msg}</span>
       <span className="mka-acts">
         {extraActions?.(getPng, setMsg)}
         <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
         <Btn size="sm" variant="primary" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
       </span>
+      {windowControls && <span className="mka-win" role="group" aria-label="Window">{windowControls}</span>}
     </div>
     <div className="mka-ed">
       <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} layout="dock" hint={false} />

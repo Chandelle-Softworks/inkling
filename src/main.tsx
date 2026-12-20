@@ -5,9 +5,10 @@ import { MarkupApp } from "./core/MarkupApp";
 import "./core/app.css";
 import { hubActions, hubInitialPicture } from "./hub";
 import { desktopFile, desktopPicture } from "./desktop";
+import { desktopChrome } from "./desktopChrome";
 
 // The picture to start with: the file the Windows app was opened with, else an Agent Hub shot (?img=), else the clipboard (MarkupApp).
 const file = desktopFile();
 const initialPicture = file ? async () => desktopPicture(file) : hubInitialPicture;
 const note = file ? `Opened ${file.name}` : "Opened the picture from Agent Hub";
-createRoot(document.getElementById("root")!).render(<StrictMode><MarkupApp initialPicture={initialPicture} initialPictureNote={note} extraActions={hubActions} /></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><MarkupApp initialPicture={initialPicture} initialPictureNote={note} extraActions={hubActions} {...desktopChrome()} /></StrictMode>);
