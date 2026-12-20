@@ -1,6 +1,6 @@
 # Inkling (formerly Markup)
 
-Mark up any image in the browser: Comment (a label with its own arrow), text (white plate + border by default), a Shapes drawer
+Mark up any image in the browser: Comment (a label with its own arrow, or a speech bubble or thought cloud: the further the cloud, the more puffs), text (white plate + border by default), a Shapes drawer
 (arrow, line, rectangle, circle) and a Symbols drawer (filled shapes, stickers) that slide down under the toolbar, Draw (pen), eraser, Crop (drag round the part to keep; undo brings the picture back); every tool is the same square button (✔ ✘ 🚫 ❓ › with optional initials; the chevron turns), an eraser, undo / redo. The page crops to what you drew.
 Works with a stylus (S Pen, Surface pen): pressure-sensitive Draw, the side button or eraser end erases, and a resting palm is ignored.
 Paste (Ctrl+V) or open a picture, mark it up, Copy or Save PNG. Everything stays in your browser.
