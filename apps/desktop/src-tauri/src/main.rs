@@ -42,6 +42,7 @@ fn open(app: &AppHandle, picture: Option<String>) {
         .inner_size(1280.0, 860.0)
         .min_inner_size(420.0, 480.0)
         .background_color(tauri::webview::Color(0x1a, 0x23, 0x40, 0xff))
+        .decorations(false)   // chromeless: Inkling's header is the title bar (src/desktopChrome.tsx), Windows keeps the edges, shadow and snapping
         .enable_clipboard_access()   // Paste / Copy read and write pictures on the clipboard without a prompt
         .initialization_script(desktop_script(picture.as_deref()))
         // web links open in the browser; the editor's own pop-out window (about:blank) opens as a window of the app

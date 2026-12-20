@@ -4,14 +4,22 @@
   "mainBinaryName": "Inkling",
   "version": "../package.json",
   "identifier": "com.chandellesoftworks.inkling",
-  "build": { "frontendDist": "../app" },
+  "build": {
+    "frontendDist": "../app"
+  },
   "app": {
     "windows": [],
-    "security": { "csp": null }
+    "security": {
+      "csp": null
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
     "active": false,
-    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
     "publisher": "Chandelle Softworks",
     "copyright": "Chandelle Softworks"
   }
