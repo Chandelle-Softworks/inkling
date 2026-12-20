@@ -8,6 +8,11 @@ Built by `.github/workflows/apps.yml` (Actions tab > apps > Run workflow, or pus
 Run `scripts/make-windows-cert.ps1` once (admin PowerShell) so every build is signed with the same certificate; until then each build makes a throwaway one,
 which has to be trusted again.
 
+## Microsoft Store (`inkling-store` artifact)
+`Inkling-Store-*.appx`, unsigned, with the identity Partner Center reserved for **Inkling: Picture Markup** (Store ID 9NG9W03TG538):
+Name `ChandelleSoftworks.InklingPictureMarkup`, Publisher `CN=F2EC5F72-C3AF-4EB9-B470-65A19D9625F7`, PublisherDisplayName `Chandelle Softworks`.
+The Start menu shows plain "Inkling". Upload it in Partner Center > the product > a new submission > Packages; the Store signs it.
+
 ## Android (`inkling-android` artifact)
 `Inkling.apk`: Capacitor with the page bundled in, so it works offline. Install by opening the APK on the phone (allow installs from that app when asked).
 Until a keystore is set, builds use the debug key. To sign with your own (keep the .jks safe: Android only updates an app signed with the same key):
