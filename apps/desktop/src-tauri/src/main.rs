@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use base64::Engine;
+mod watch;
 use std::{path::Path, sync::atomic::{AtomicUsize, Ordering}};
 use tauri::{webview::NewWindowResponse, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
@@ -58,21 +59,72 @@ fn open(app: &AppHandle, picture: Option<String>) {
     if let Err(e) = built { eprintln!("Inkling: could not open a window: {e}"); }
 }
 
+/// Copy text: read the words in a PNG (base64) with the OCR engine built into Windows, in the languages the person has installed.
+/// One line per line of text. Pictures larger than the engine's limit are scaled down first.
+#[tauri::command]
+async fn ocr(png: String) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(png).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || read_text(&bytes)).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(windows)]
+fn read_text(bytes: &[u8]) -> Result<String, String> {
+    use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapDecoder, BitmapInterpolationMode, BitmapPixelFormat, BitmapTransform, ColorManagementMode, ExifOrientationMode};
+    use windows::Media::Ocr::OcrEngine;
+    use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream};
+    let go = || -> windows::core::Result<String> {
+        let stream = InMemoryRandomAccessStream::new()?;
+        let w = DataWriter::CreateDataWriter(&stream)?;
+        w.WriteBytes(bytes)?; w.StoreAsync()?.join()?; w.FlushAsync()?.join()?; w.DetachStream()?;
+        stream.Seek(0)?;
+        let dec = BitmapDecoder::CreateAsync(&stream)?.join()?;
+        let (pw, ph) = (dec.PixelWidth()?, dec.PixelHeight()?);
+        let max = OcrEngine::MaxImageDimension()?;
+        let t = BitmapTransform::new()?;
+        if pw > max || ph > max {
+            let k = max as f64 / pw.max(ph) as f64;
+            t.SetScaledWidth(((pw as f64 * k) as u32).max(1))?; t.SetScaledHeight(((ph as f64 * k) as u32).max(1))?;
+            t.SetInterpolationMode(BitmapInterpolationMode::Fant)?;
+        }
+        let bmp = dec.GetSoftwareBitmapTransformedAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied, &t, ExifOrientationMode::IgnoreExifOrientation, ColorManagementMode::DoNotColorManage)?.join()?;
+        let engine = OcrEngine::TryCreateFromUserProfileLanguages()?;
+        let res = engine.RecognizeAsync(&bmp)?.join()?;
+        let mut out = Vec::new();
+        for line in res.Lines()? { out.push(line.Text()?.to_string()); }
+        Ok(out.join("\n"))
+    };
+    go().map_err(|e| format!("Windows couldn't read the text: {e}"))
+}
+
+#[cfg(not(windows))]
+fn read_text(_: &[u8]) -> Result<String, String> { Err("Copy text needs Windows here".into()) }
+
 fn main() {
     tauri::Builder::default()
         // a second "Open with" while Inkling is open: a new window for that picture (or bring the app forward)
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             match picture_arg(&argv) {
                 Some(p) => open(app, Some(p)),
-                None => if let Some(w) = app.webview_windows().values().next() { let _ = w.unminimize(); let _ = w.set_focus(); },
+                None => match app.webview_windows().values().next() {   // (only the tray is left: a fresh window)
+                    Some(w) => { let _ = w.unminimize(); let _ = w.set_focus(); }
+                    None => open(app, None),
+                },
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![ocr])
         .setup(|app| {
             let argv: Vec<String> = std::env::args().collect();
-            open(app.handle(), picture_arg(&argv));
+            watch::start(app.handle(), open)?;
+            let pic = picture_arg(&argv);
+            if pic.is_some() || !watch::launched_at_startup() { open(app.handle(), pic); }   // at sign-in: just the tray
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Inkling failed to start");
+        .build(tauri::generate_context!())
+        .expect("Inkling failed to start")
+        .run(|_app, e| {
+            // closing the last window leaves Inkling in the tray while it watches for snips (Quit in the tray menu ends it)
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = e { if watch::mode() != watch::OFF { api.prevent_exit(); } }
+        });
 }

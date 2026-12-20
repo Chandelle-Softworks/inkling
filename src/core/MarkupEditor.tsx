@@ -103,11 +103,12 @@ export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items:
       const lines = wrapLines(g, it.text || "", textW(it));
       const p = plate(it, g, lines);
       const bg = it.background ?? (it.tip ? it.color : "none");
-      if (bg !== "none") {
+      if (it.bubble && it.tip) drawBubble(g, it, p, lw);
+      else if (bg !== "none") {
         g.save(); g.fillStyle = bg; g.globalAlpha = it.background ? 1 : 0.16; g.beginPath(); if (g.roundRect) g.roundRect(p.x, p.y, p.w, p.h, it.h * 0.35); else g.rect(p.x, p.y, p.w, p.h); g.fill();
         g.globalAlpha = 0.55; g.lineWidth = lw / 2; g.stroke(); g.restore();
       }
-      if (it.tip) {
+      if (it.tip && !it.bubble) {
         const from = plateExit(p, it.tip);
         if (from) { const [tx, ty] = it.tip, a = Math.atan2(ty - from[1], tx - from[0]), hl = lw * 5;
           g.beginPath(); g.moveTo(from[0], from[1]); g.lineTo(tx, ty); g.stroke();
@@ -124,6 +125,46 @@ export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items:
   });
 }
 
+/** A comic bubble round a label's words (plate p), its tail or trail of puffs reaching to the tip. Filled with the label's background (white when it
+ *  has none: a see-through bubble would show its own seams), outlined in its color. */
+function drawBubble(g: CanvasRenderingContext2D, it: Item, p: { x: number; y: number; w: number; h: number }, lw: number) {
+  const [tx, ty] = it.tip!, fill = it.background && it.background !== "none" ? it.background : "#ffffff", ow = Math.max(2, lw * 0.6);
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2, dx = tx - cx, dy = ty - cy, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+  g.save(); g.lineWidth = ow; g.strokeStyle = it.color; g.fillStyle = fill;
+  if (it.bubble === "speech") {
+    const rx = p.w / 2 + it.h * 0.35, ry = p.h / 2 + it.h * 0.25, r = Math.min(ry, it.h * 1.1);
+    const body = new Path2D(); body.roundRect(cx - rx, cy - ry, rx * 2, ry * 2, r);
+    const inside = Math.abs(dx) <= rx && Math.abs(dy) <= ry;
+    const bw = Math.min(rx * 0.45, ry * 0.8), tail = new Path2D();   // the tail: a wedge from inside the bubble to the tip
+    tail.moveTo(cx - uy * bw, cy + ux * bw); tail.lineTo(tx, ty); tail.lineTo(cx + uy * bw, cy - ux * bw);
+    g.fill(body); if (!inside) g.fill(tail);   // two fills: one path would leave a hole where they overlap if they wind opposite ways
+    const big = (cut: Path2D) => { const c = new Path2D(); c.rect(-1e5, -1e5, 2e5, 2e5); c.addPath(cut); return c; };
+    if (!inside) { const t = new Path2D(); t.moveTo(cx - uy * bw, cy + ux * bw); t.lineTo(tx, ty); t.lineTo(cx + uy * bw, cy - ux * bw); t.closePath();
+      g.save(); g.clip(big(t), "evenodd"); g.stroke(body); g.restore();   // the bubble's edge, open where the tail joins
+      g.save(); g.clip(big(body), "evenodd"); g.beginPath(); g.moveTo(cx - uy * bw, cy + ux * bw); g.lineTo(tx, ty); g.lineTo(cx + uy * bw, cy - ux * bw); g.stroke(); g.restore(); }
+    else g.stroke(body);
+  } else {
+    const rx = p.w / 2 + it.h * 0.7, ry = p.h / 2 + it.h * 0.55, br = Math.max(it.h * 0.45, Math.min(rx, ry) * 0.38);
+    const n = Math.max(8, Math.round(Math.PI * (rx + ry) / (br * 1.25)));
+    const puffs: [number, number, number][] = [];
+    for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; puffs.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a), br * (k % 2 ? 0.9 : 1.05)]); }
+    // the trail: the further the tip is from the cloud, the more puffs, each smaller than the last
+    const edge = 1 / Math.hypot(ux / (rx + br), uy / (ry + br)), gap = d - edge, trail: [number, number, number][] = [];
+    let px = -uy, py = ux; if (py > 0.05 || (Math.abs(py) <= 0.05 && px < 0)) { px = -px; py = -py; }
+    if (gap > it.h * 0.6) {
+      const m = Math.max(1, Math.min(10, Math.round(gap / (it.h * 1.3)))), r0 = it.h * 0.42, r1 = it.h * 0.16;
+      for (let k = 0; k < m; k++) { const f = m === 1 ? 0.6 : 0.15 + 0.85 * (k / (m - 1)), r = m === 1 ? (r0 + r1) / 2 : r0 + (r1 - r0) * (k / (m - 1)), s = edge + gap * f - (k === m - 1 ? r : 0);
+        const t = (s - edge) / gap, bend = Math.sin(Math.PI * t) * gap * 0.22;   // a cartoony arc, bowed upward (or right when it runs straight up / down)
+        trail.push([cx + ux * s + px * bend, cy + uy * s + py * bend, r]); }
+    }
+    g.lineWidth = ow * 2;   // drawn twice as thick: the fill below covers the inner half (and every seam between puffs)
+    const cloud = new Path2D(); cloud.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    puffs.forEach(([x, y, r]) => { const c = new Path2D(); c.arc(x, y, r, 0, Math.PI * 2); g.stroke(c); cloud.addPath(c); });
+    g.fill(cloud);
+    g.lineWidth = ow; trail.forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke(); });
+  }
+  g.restore(); g.fillStyle = it.color;
+}
 /** A chevron's turn handle: just past the point it aims at (null for anything else). */
 function rotHandle(it: Item): [number, number] | null {
   if (it.t !== "shape" || it.shape !== "chevron") return null;
@@ -232,6 +273,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const stage = useRef<HTMLDivElement>(null);
   const [base, setBase] = useState<HTMLImageElement | null>(null);
   const [tool, setTool] = useState<Tool>(live ? "interact" : "select");   // a live layer starts handing the pointer to its content
+  const [bubble, setBubble] = useState<"arrow" | "speech" | "thought">("arrow");   // what Comment makes: a label with an arrow, a speech bubble or a thought cloud
   const [color, setColor] = useState("#e5262b");
   const [background, setBackground] = useState(textBg);
   const [backgroundColor, setBackgroundColor] = useState(textBg !== "none" ? textBg : "#ffffff");
@@ -443,7 +485,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const ta = taRef.current;
     const w = (ta?.offsetWidth || tx.w) * k;   // the box's (possibly resized) width = the label's wrap width
     if (tx.i >= 0) setItems(list => (v ? list.map((it, n) => (n === tx.i ? { ...it, text: v, w } : it)) : list.filter((_, n) => n !== tx.i)));
-    else if (v) { setItems(list => [...list, { t: "text", x: tx.x, y: tx.y, w, h: th, color, background, text: v, ...(tx.tip ? { tip: tx.tip } : {}), ...(tx.meta ? { meta: tx.meta } : {}) }]); setSel(items.length); }
+    else if (v) { setItems(list => [...list, { t: "text", x: tx.x, y: tx.y, w, h: th, color, background, text: v, ...(tx.tip ? { tip: tx.tip, ...(bubble !== "arrow" ? { bubble } : {}) } : {}), ...(tx.meta ? { meta: tx.meta } : {}) }]); setSel(items.length); }
     setTx(null);
   };
   const down = (e: React.PointerEvent) => {
@@ -663,7 +705,14 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" aria-label="Drawing color" aria-expanded={isOpen("color")} data-testid="mk-color" title="Drawing color" onClick={() => openMenu("color")}><span className="mk-swatch" style={{ background: color }} />{dock && <span className="mk-lbl">Colour</span>}{caret}</Btn>
         {isOpen("color") &&<span className="mk-pop mk-dots" role="group" aria-label="Colors">{DOTS.map(c => <button key={c} type="button" className={`mk-dot${color === c ? " on" : ""}`} style={{ background: c }} aria-label={c} aria-pressed={color === c} onClick={() => { pickColor(c); setMenu(null); }} />)}
           <label className="srv-color mk-any" title="Any color"><input type="color" aria-label="Any color" value={color} onChange={e => pickColor(e.target.value)} /></label>{pinBtn("color")}</span>}</span></>;
+  const selTip = tool !== "label" && items[sel]?.t === "text" && !!items[sel].tip;   // Comment on: the style is for the next one (the one just placed stays as it is)
+  const bubbleNow = selTip ? items[sel].bubble ?? "arrow" : bubble;
+  const pickBubble = (b: "arrow" | "speech" | "thought") => { setBubble(b); if (selTip) setItems(v => v.map((it, i) => { if (i !== sel) return it; const { bubble: _, ...rest } = it; return b === "arrow" ? rest : { ...rest, bubble: b }; })); };
   const textBgJsx = <>
+      {(tool === "label" || selTip) && <span className="mk-bubble" role="group" aria-label="Comment style">
+        {([["arrow", "Arrow", "A label with an arrow"], ["speech", "Speech", "Speech bubble: click who's talking, then type"], ["thought", "Thought", "Thought cloud: click who's thinking, then type (the further away, the more little puffs)"]] as const)
+          .map(([k, l, t]) => <Btn key={k} size="sm" pressed={bubbleNow === k} aria-label={`${l} comment`} title={t} data-testid={`mk-bubble-${k}`} onClick={() => pickBubble(k)}>{l}</Btn>)}
+      </span>}
       <span className="mk-background" role="group" aria-label="Text box background">
         {wide && <span>Text background</span>}
         <Btn size="sm" pressed={textBackground === "none"} onClick={() => { setBackground("none"); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: "none" } : it)); }}>None</Btn>
