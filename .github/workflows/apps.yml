@@ -65,8 +65,8 @@ jobs:
         shell: pwsh
         run: |
           npx electron-builder --win appx --publish never `
-            -c.directories.output=dist-store `
-            -c.appx.identityName=ChandelleSoftworks.InklingPictureMarkup `
+            "-c.directories.output=dist-store" `
+            "-c.appx.identityName=ChandelleSoftworks.InklingPictureMarkup" `
             "-c.appx.publisher=CN=F2EC5F72-C3AF-4EB9-B470-65A19D9625F7" `
             "-c.appx.publisherDisplayName=Chandelle Softworks" `
             "-c.appx.displayName=Inkling: Picture Markup"
