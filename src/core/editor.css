@@ -88,7 +88,7 @@
 .mk-dock { position: relative; display: flex; flex-direction: column; min-height: 0; }
 .mk-dock .srv-stage { flex: 1; height: auto; min-height: 0; max-height: none; border: none; border-radius: 0; background: var(--bg, #f3f3f3); }
 .mk-dock .srv-workspace .srv-cv { border-radius: 4px; box-shadow: 0 8px 22px rgba(0,0,0,.14), 0 0 2px rgba(0,0,0,.08); }
-.mk-dock .srv-bar.mk-dockbar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px;
+.mk-dock .srv-bar.mk-dockbar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 7; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px;   /* 7: its drawers and colour menu open over the text pill (6) */
   width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 6px; border: 1px solid var(--line, #d9d6d3); border-radius: 16px;
   background: var(--panel, #fff); box-shadow: 0 8px 22px rgba(0,0,0,.14), 0 0 2px rgba(0,0,0,.08); }
 .mk-dock .mk-dockbar > .srv-tool, .mk-dock .mk-dockbar > .mk-pop-wrap > .srv-tool { flex-direction: column; gap: 2px; width: 60px; min-width: 60px; height: 56px; min-height: 56px; border-color: transparent; background: transparent; border-radius: 12px; color: var(--ink); }
