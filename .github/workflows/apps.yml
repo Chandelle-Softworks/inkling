@@ -91,19 +91,21 @@ jobs:
         run: |
           @"
           Inkling for Windows
-          1. Trust the certificate once: right-click Inkling.cer > Install Certificate > Local Machine > Place all certificates in the following store > Trusted People.
-             (Or in an admin PowerShell: Import-Certificate -FilePath .\Inkling.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople)
-          2. Double-click Inkling.msixbundle and press Install (it works on both regular and Snapdragon PCs).
+          Unzip everything into one folder, then double-click "Install Inkling.cmd" and click Yes when Windows asks for permission.
+          (It trusts Inkling.cer, then installs Inkling.msixbundle. Works on regular and Snapdragon PCs.)
+          By hand instead: in an admin PowerShell, Import-Certificate -FilePath .\Inkling.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+          then double-click Inkling.msixbundle and press Install.
           "@ | Set-Content apps/desktop/dist/INSTALL.txt
+          Copy-Item "apps/desktop/msix/Install Inkling.cmd" apps/desktop/dist/
       - uses: actions/upload-artifact@v4
-        with: { name: inkling-windows, path: "apps/desktop/dist/Inkling.msixbundle\napps/desktop/dist/Inkling.cer\napps/desktop/dist/INSTALL.txt", if-no-files-found: error }
+        with: { name: inkling-windows, path: "apps/desktop/dist/Inkling.msixbundle\napps/desktop/dist/Inkling.cer\napps/desktop/dist/INSTALL.txt\napps/desktop/dist/Install Inkling.cmd", if-no-files-found: error }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Inkling $GITHUB_REF_NAME" --notes "Windows and Android builds attached."
-          gh release upload "$GITHUB_REF_NAME" apps/desktop/dist/Inkling.msixbundle apps/desktop/dist/Inkling.cer apps/desktop/dist/INSTALL.txt --clobber
+          gh release upload "$GITHUB_REF_NAME" apps/desktop/dist/Inkling.msixbundle apps/desktop/dist/Inkling.cer apps/desktop/dist/INSTALL.txt "apps/desktop/dist/Install Inkling.cmd" --clobber
 
   android:
     runs-on: ubuntu-latest
