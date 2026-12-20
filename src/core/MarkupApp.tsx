@@ -61,12 +61,14 @@ export interface MarkupAppProps {
   initialPictureNote?: string;
   /** Host buttons next to Copy / Save: getPng = the flattened picture (with the border when on), say = the status message. */
   extraActions?: (getPng: () => Promise<Blob>, say: (msg: string) => void) => ReactNode;
+  /** Copy text (OCR): the host reads the words in the picture (with its marks); `say` = the status message for a slow first run. No prop, no button. */
+  readText?: (picture: HTMLCanvasElement, say: (msg: string) => void) => Promise<string>;
   /** A frameless desktop window's own controls (minimise / maximise / close), at the header's far right. */
   windowControls?: ReactNode;
   /** Attributes that make the header's empty space drag the window (e.g. Tauri's { "data-tauri-drag-region": "" }). */
   dragRegion?: Record<string, string>;
 }
-export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote = "Opened the picture", extraActions, windowControls, dragRegion }: MarkupAppProps = {}) {
+export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote = "Opened the picture", extraActions, readText, windowControls, dragRegion }: MarkupAppProps = {}) {
   const [doc, setDoc] = useState<Doc>(() => fresh(blankPage(), true));
   const [msg, setMsg] = useState("");
   const [border, setBorderState] = useState(() => { try { return localStorage.getItem("markup.border") !== "0"; } catch { return true; } });
@@ -146,6 +148,19 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
   const flat = async () => { const c = await flattenMarkup(doc.img, doc.now, doc.pad), g = c.getContext("2d"); if (g && border) { g.strokeStyle = "#c4cbd6"; g.lineWidth = 2; g.strokeRect(1, 1, c.width - 2, c.height - 2); } return c; };
   const getPng = async () => canvasBlob(await flat());
   const copy = async () => { const e = await copyPicture(await flat()); setMsg(e || "Copied to the clipboard"); };
+  const [reading, setReading] = useState(false);
+  const copyText = async () => {
+    if (!readText || reading) return;
+    setReading(true); setMsg("Reading the text…");
+    try {
+      const text = await readText(await flattenMarkup(doc.img, doc.now, doc.pad), setMsg);
+      if (!text) { setMsg("No text found in the picture"); return; }
+      await navigator.clipboard.writeText(text);
+      const n = text.split("\n").filter(l => l.trim()).length;
+      setMsg(`Copied the text (${n} line${n === 1 ? "" : "s"})`);
+    } catch (e) { setMsg(`Couldn't read the text: ${e instanceof Error ? e.message : String(e)}`); }
+    finally { setReading(false); }
+  };
   const save = async () => {
     const url = URL.createObjectURL(await canvasBlob(await flat()));
     const a = document.createElement("a"); a.href = url; a.download = `inkling-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.png`; a.click();
@@ -175,6 +190,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
       <span className="mka-msg" role="status" {...dragRegion}>{msg}</span>
       <span className="mka-acts">
         {extraActions?.(getPng, setMsg)}
+        {readText && <Btn size="sm" icon="text" data-testid="mka-copytext" disabled={reading} title="Copy the words in the picture as text" onClick={copyText}>Copy text</Btn>}
         <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
         <Btn size="sm" variant="primary" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
       </span>

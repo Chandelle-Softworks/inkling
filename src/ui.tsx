@@ -8,6 +8,7 @@ const PATHS: Record<string, string> = {
   download: "M12 4v11M7 10l5 5 5-5M5 19h14", undo: "M9 7L5 11l4 4M5 11h9a5 5 0 010 10h-2", redo: "M15 7l4 4-4 4M19 11h-9a5 5 0 000 10h2",
   trash: "M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12", external: "M14 5h5v5M19 5l-8 8M17 14v5H5V7h5", contract: "M10 14H5M10 14v5M10 14l-6 6M14 10h5M14 10V5M14 10l6-6",
   open: "M4 7h6l2 2h8v9H4z", paste: "M8 5h8v3H8zM6 6h-1v14h14V6h-1", border: "M4 4h16v16H4z", send: "M4 12l16-7-6 16-3-7z",
+  text: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9h8M8 12h8M8 15h5",
 };
 const glyph = (k: string) => PATHS[k] ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={PATHS[k]} /></svg> : null;
 

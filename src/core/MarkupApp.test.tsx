@@ -117,3 +117,24 @@ describe("MarkupApp", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("MarkupApp Copy text", () => {
+  it("shows only when the host can read text; copies what it read and says how many lines", async () => {
+    const mod = await import("./MarkupEditor");
+    vi.spyOn(mod, "flattenMarkup").mockResolvedValue(document.createElement("canvas"));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { read: vi.fn().mockRejectedValue(new Error("no")), writeText } });
+    const { unmount } = render(<MarkupApp />);
+    expect(screen.queryByTestId("mka-copytext")).toBeNull();
+    unmount();
+    const readText = vi.fn().mockResolvedValue("Packing list\nSleeping bags\n");
+    render(<MarkupApp readText={readText} />);
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-copytext")); });
+    expect(readText).toHaveBeenCalledOnce();
+    expect(writeText).toHaveBeenCalledWith("Packing list\nSleeping bags\n");
+    expect(screen.getByRole("status").textContent).toContain("Copied the text (2 lines)");
+    readText.mockResolvedValueOnce("");
+    await act(async () => { fireEvent.click(screen.getByTestId("mka-copytext")); });
+    expect(screen.getByRole("status").textContent).toContain("No text found");
+  });
+});

@@ -22,6 +22,6 @@ body { margin: 0; background: var(--bg, #f3f3f3); }
 .mka-open { cursor: pointer; } .mka-open input { display: none; }
 @media (max-width: 640px) {   /* phone: icon-only header buttons (the words stay as their accessible names), status on its own line */
   .mka-top { gap: 4px; padding: 6px 8px; } .mka-brand { margin-right: auto; } .mka-top h1 { display: none; }
-  .mka-top .btn:not(.btn-primary) { font-size: 0; gap: 0; width: 40px; padding: 0; }
+  .mka-top .btn { font-size: 0; gap: 0; width: 40px; padding: 0; }   /* Save PNG too, so Copy text still fits on one row */
   .mka-msg { order: 3; flex-basis: 100%; }
 }

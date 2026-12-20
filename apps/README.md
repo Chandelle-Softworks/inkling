@@ -8,6 +8,8 @@ offline page (`dist-offline/Markup.html`, copied to `app/index.html`) in the Web
 the page as `window.inklingDesktop.file`, see `src/desktop.ts`) and clipboard access. The workflow builds `Inkling.exe` with `tauri build --no-bundle` and
 packs the MSIX itself from `msix/AppxManifest.xml` + `build/appx/` with the Windows SDK's makeappx. Self-signed: trust `Inkling.cer` once
 (Local Machine > Trusted People), then double-click the `.msixbundle`.
+It also lives in the tray (`src-tauri/src/watch.rs`, started at sign-in by the MSIX startup task): each new snip in the Screenshots folder (or, if picked in
+the tray menu, each picture copied to the clipboard) gets a "Mark it up with Inkling" notification; clicking it opens the snip. Copy text uses Windows' own OCR.
 Run `scripts/make-windows-cert.ps1` once (admin PowerShell) so every build is signed with the same certificate; until then each build makes a throwaway one,
 which has to be trusted again.
 
