@@ -32,6 +32,7 @@
 .srv-workspace { padding: 72px; box-sizing: border-box; }
 .srv-workspace .srv-cv { margin: 0; box-shadow: 0 0 0 1px var(--line, #d8dee8); }
 .mk-background { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12.5px; }
+.mk-bubble { display: inline-flex; align-items: center; gap: 5px; padding-right: 6px; margin-right: 2px; border-right: 1px solid var(--line, #d9d6d3); }
 .mk-bgpick { position: relative; display: inline-flex; }
 .mk-bgpick .btn { gap: 6px; }
 .mk-bginput { position: absolute; left: 0; bottom: 0; width: 100%; height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }   /* hidden; the picker opens under the Color button */

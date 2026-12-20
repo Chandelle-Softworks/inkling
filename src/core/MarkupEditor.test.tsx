@@ -114,6 +114,23 @@ describe("MarkupEditor workspace and text backgrounds", () => {
     render(<Host />); await act(async () => {});
     vi.spyOn(canvas(), "getBoundingClientRect").mockImplementation(() => ({ left: 0, top: 0, width: canvas().width, height: canvas().height, right: canvas().width, bottom: canvas().height, x: 0, y: 0, toJSON: () => ({}) }));
   }
+  it("Comment makes speech and thought bubbles; with Select the style buttons change the selected comment", async () => {
+    await mount();
+    fireEvent.click(screen.getByTestId("mk-label"));
+    fireEvent.click(screen.getByTestId("mk-bubble-thought"));
+    fireEvent.pointerDown(canvas(), { clientX: 500, clientY: 400, pointerId: 1 });
+    fireEvent.change(screen.getByTestId("srv-textbox"), { target: { value: "hmm" } });
+    fireEvent.keyDown(screen.getByTestId("srv-textbox"), { key: "Enter", ctrlKey: true });
+    expect(seen[1]).toMatchObject({ t: "text", text: "hmm", tip: [500, 400], bubble: "thought" });
+    fireEvent.click(screen.getByTestId("mk-bubble-speech"));   // Comment still on: only the next one changes
+    expect(seen[1].bubble).toBe("thought");
+    fireEvent.click(screen.getByRole("button", { name: "Select, move, resize" }));
+    fireEvent.pointerDown(canvas(), { clientX: 205, clientY: 105, pointerId: 2 }); fireEvent.pointerUp(canvas(), { pointerId: 2 });
+    fireEvent.click(screen.getByTestId("mk-bubble-speech"));
+    expect(seen[0].bubble).toBe("speech");
+    fireEvent.click(screen.getByTestId("mk-bubble-arrow"));
+    expect(seen[0].bubble).toBeUndefined();
+  });
   it("expands on the right and bottom while drawing through the surrounding workspace", async () => {
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
