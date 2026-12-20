@@ -79,8 +79,8 @@
 /* Tool icons (line icons, each tool its own colour) and their short labels: labels show in the dock only */
 .mk-ic { flex: none; }
 .mk-ic-select { color: var(--muted, #616161); } .mk-ic-comment { color: #2564cf; } .mk-ic-text { color: #7c4dff; } .mk-ic-shapes { color: #0e8f80; }
-.mk-ic-symbols { color: #c2185b; } .mk-ic-pen { color: #2e7d32; } .mk-ic-erase { color: #c2410c; } .mk-ic-interact { color: #8a5a00; }
-@media (prefers-color-scheme: dark) { .mk-ic-comment { color: #62adf2; } .mk-ic-text { color: #b39dff; } .mk-ic-shapes { color: #4fd1c5; } .mk-ic-symbols { color: #ff6fb5; } .mk-ic-pen { color: #5fc784; } .mk-ic-erase { color: #ffa25e; } .mk-ic-interact { color: #f2b53a; } }
+.mk-ic-symbols { color: #c2185b; } .mk-ic-pen { color: #2e7d32; } .mk-ic-erase { color: #c2410c; } .mk-ic-crop { color: #0f6cbd; } .mk-ic-interact { color: #8a5a00; }
+@media (prefers-color-scheme: dark) { .mk-ic-comment { color: #62adf2; } .mk-ic-text { color: #b39dff; } .mk-ic-shapes { color: #4fd1c5; } .mk-ic-symbols { color: #ff6fb5; } .mk-ic-pen { color: #5fc784; } .mk-ic-erase { color: #ffa25e; } .mk-ic-crop { color: #62adf2; } .mk-ic-interact { color: #f2b53a; } }
 .mk-lbl { display: none; }
 
 /* layout="dock" (the Inkling app): the canvas fills the editor, the tools float in a dock at the bottom, the view controls top right */

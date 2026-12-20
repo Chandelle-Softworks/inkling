@@ -227,6 +227,27 @@ describe("text box size", () => {
   });
 });
 
+// Hannah via Josiah 2026-12-19: crop to a selection. The editor only measures the rectangle; the host crops (MarkupApp, one undo step).
+describe("Crop tool", () => {
+  const mount = async (onCrop?: (r: { x: number; y: number; w: number; h: number }) => void) => {
+    if (!("PointerEvent" in window)) (window as unknown as { PointerEvent: unknown }).PointerEvent = class extends MouseEvent {};
+    render(<MarkupEditor img="data:image/png;base64,x" items={[]} setItems={() => {}} onUndo={() => {}} onRedo={() => {}} pad={NOPAD} setPad={() => {}} active hint={false} onCrop={onCrop} />);
+    await act(async () => {});
+    const c = canvas(); c.width = 640; c.height = 480;
+    vi.spyOn(c, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 640, height: 480, right: 640, bottom: 480, x: 0, y: 0, toJSON: () => ({}) });
+  };
+  const at = (type: "pointerDown" | "pointerMove" | "pointerUp", x: number, y: number) => act(async () => { fireEvent[type](canvas(), { clientX: x, clientY: y, pointerId: 1 }); });
+  it("is only there when the host can crop", async () => { await mount(); expect(screen.queryByTestId("mk-crop")).toBeNull(); });
+  it("a drag hands the host the rectangle (either direction, kept on the canvas); a click crops nothing", async () => {
+    const onCrop = vi.fn(); await mount(onCrop);
+    fireEvent.click(screen.getByTestId("mk-crop"));
+    await at("pointerDown", 300, 200); await at("pointerUp", 302, 201); expect(onCrop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("mk-crop"));
+    await at("pointerDown", 500, 400); await at("pointerMove", 300, 100); await at("pointerMove", 100, 50); await at("pointerUp", 100, 50);
+    expect(onCrop).toHaveBeenCalledWith({ x: 100, y: 50, w: 400, h: 350 });
+  });
+});
+
 // Shapes tool (2026-11-24): a click stamps a filled shape in the chosen color, a drag sizes it; select / move / delete work like a box.
 describe("MarkupEditor Shapes tool", () => {
   let seen: Item[] = [];
