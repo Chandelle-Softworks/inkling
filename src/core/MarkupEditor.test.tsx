@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MarkupEditor, NOPAD, darker, itemsAtPad, draw, flattenMarkup } from "./MarkupEditor";
+import { MarkupEditor, NOPAD, darker, itemsAtPad, draw, flattenMarkup, box } from "./MarkupEditor";
 import type { Item, Pad } from "./types";
 
 class FakeImage { naturalWidth = 640; naturalHeight = 480; onload: (() => void) | null = null; crossOrigin = "";
@@ -213,6 +213,17 @@ describe("MarkupEditor workspace and text backgrounds", () => {
     draw(c, null, [text], -1); expect(g.roundRect).toHaveBeenCalledOnce();
     g.roundRect.mockClear(); g.stroke.mockClear(); draw(c, null, [{ ...text, background: "none" }], -1);
     expect(g.roundRect).not.toHaveBeenCalled(); expect(g.stroke).not.toHaveBeenCalled(); expect(g.fillText).toHaveBeenLastCalledWith("Note", 10, 10);
+  });
+});
+
+// Josiah 2026-12-19: "no matter how big the note is it always makes a huge box": a label's box is its words, not its wrap width.
+describe("text box size", () => {
+  const g = { font: "", measureText: (s: string) => ({ width: s.length * 10 }) } as unknown as CanvasRenderingContext2D;
+  const note: Item = { t: "text", x: 10, y: 20, w: 400, h: 20, text: "big ol test", color: "#e5262b", tip: [0, 0] };
+  it("a short note's box is as wide as its words", () => expect(box(note, g)).toEqual({ x: 10, y: 20, w: 110, h: 25 }));
+  it("a long note still wraps at its width, and the box is the widest line", () => {
+    const b = box({ ...note, w: 100, text: "one two three four five six" }, g);
+    expect(b.w).toBeLessThanOrEqual(100); expect(b.h).toBeGreaterThan(25);
   });
 });
 

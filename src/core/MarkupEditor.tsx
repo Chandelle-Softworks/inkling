@@ -145,9 +145,13 @@ function plate(it: Item, g: CanvasRenderingContext2D, lines: string[]) {
   return { x: it.x - px, y: it.y - py, w: w + 2 * px, h: lines.length * it.h * 1.25 + 2 * py - it.h * 0.25 };
 }
 /** Bounding box of an item (normalized, so a box or arrow drawn up / left still hit-tests). */
-function box(it: Item, g?: CanvasRenderingContext2D | null) {
+export function box(it: Item, g?: CanvasRenderingContext2D | null) {
   if (it.t === "pen" && it.pts?.length) { const xs = it.pts.map(p => p[0]), ys = it.pts.map(p => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; }
-  if (it.t === "text") { if (g) g.font = font(it); const n = g ? wrapLines(g, it.text || "", textW(it)).length : (it.text || "").split("\n").length; return { x: it.x, y: it.y, w: textW(it), h: n * it.h * 1.25 }; }
+  if (it.t === "text") {   // the words' own box: as wide as the longest line (the wrap width is only the most it may take)
+    if (!g) return { x: it.x, y: it.y, w: textW(it), h: (it.text || "").split("\n").length * it.h * 1.25 };
+    g.font = font(it); const lines = wrapLines(g, it.text || "", textW(it));
+    return { x: it.x, y: it.y, w: Math.min(textW(it), Math.max(it.h, ...lines.map(l => g.measureText(l).width))), h: lines.length * it.h * 1.25 };
+  }
   if (it.t === "shape" && isSticker(it.shape) && it.text) {   // the initials beside it are part of the sticker (select / move / grow room)
     const h = Math.abs(it.h); let tw = it.text.length * h * 0.32;
     if (g) { g.save(); g.font = initialsFont(h); tw = g.measureText(it.text).width; g.restore(); }
@@ -506,7 +510,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       if (d.mode === "tip") return { ...it, tip: [x, y] as [number, number] };
       if (d.mode === "rot") { const b = box(it); return { ...it, rot: Math.atan2(y - (b.y + b.h / 2), x - (b.x + b.w / 2)) }; }
       const dx = x - d.x, dy = y - d.y;
-      if (d.mode === "size") return it.t === "img" ? { ...it, w: Math.max(20, it.w + dx), h: Math.max(20, (it.w + dx) * it.h / it.w) } : it.t === "text" ? { ...it, w: Math.max(it.h * 3, textW(it) + dx) } : it.t === "pen" ? it : { ...it, w: it.w + dx, h: it.h + dy };
+      if (d.mode === "size") return it.t === "img" ? { ...it, w: Math.max(20, it.w + dx), h: Math.max(20, (it.w + dx) * it.h / it.w) } : it.t === "text" ? { ...it, w: Math.max(it.h * 3, box(it, g2()).w + dx) } : it.t === "pen" ? it : { ...it, w: it.w + dx, h: it.h + dy };
       return shift([it], dx, dy)[0];
     }), true);
     if (d.mode !== "new") { const p = at(e); drag.current = { ...d, x: p[0], y: p[1] }; }
