@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use base64::Engine;
+mod watch;
 use std::{path::Path, sync::atomic::{AtomicUsize, Ordering}};
 use tauri::{webview::NewWindowResponse, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
@@ -105,16 +106,25 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             match picture_arg(&argv) {
                 Some(p) => open(app, Some(p)),
-                None => if let Some(w) = app.webview_windows().values().next() { let _ = w.unminimize(); let _ = w.set_focus(); },
+                None => match app.webview_windows().values().next() {   // (only the tray is left: a fresh window)
+                    Some(w) => { let _ = w.unminimize(); let _ = w.set_focus(); }
+                    None => open(app, None),
+                },
             }
         }))
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![ocr])
         .setup(|app| {
             let argv: Vec<String> = std::env::args().collect();
-            open(app.handle(), picture_arg(&argv));
+            watch::start(app.handle(), open)?;
+            let pic = picture_arg(&argv);
+            if pic.is_some() || !watch::launched_at_startup() { open(app.handle(), pic); }   // at sign-in: just the tray
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Inkling failed to start");
+        .build(tauri::generate_context!())
+        .expect("Inkling failed to start")
+        .run(|_app, e| {
+            // closing the last window leaves Inkling in the tray while it watches for snips (Quit in the tray menu ends it)
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = e { if watch::mode() != watch::OFF { api.prevent_exit(); } }
+        });
 }
