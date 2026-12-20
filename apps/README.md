@@ -3,13 +3,16 @@
 Built by `.github/workflows/apps.yml` (Actions tab > apps > Run workflow, or push a `vX.Y.Z` tag to attach them to a release).
 
 ## Windows (`inkling-windows` artifact)
-`Inkling-*.appx` (x64 and arm64, MSIX format) + `Inkling.cer` + `INSTALL.txt`. Electron shows the offline page (`dist-offline/Markup.html`) in its own window, with
-"Open with > Inkling" for pictures and clipboard access. Self-signed: trust `Inkling.cer` once (Local Machine > Trusted People), then double-click the `.appx`.
+`Inkling.msixbundle` (x64 and arm64 in one file) + `Inkling.cer` + `INSTALL.txt`. `apps/desktop` is a small Tauri app (Rust, `src-tauri/`) that shows the
+offline page (`dist-offline/Markup.html`, copied to `app/index.html`) in the WebView2 built into Windows, with "Open with > Inkling" for pictures (handed to
+the page as `window.inklingDesktop.file`, see `src/desktop.ts`) and clipboard access. The workflow builds `Inkling.exe` with `tauri build --no-bundle` and
+packs the MSIX itself from `msix/AppxManifest.xml` + `build/appx/` with the Windows SDK's makeappx. Self-signed: trust `Inkling.cer` once
+(Local Machine > Trusted People), then double-click the `.msixbundle`.
 Run `scripts/make-windows-cert.ps1` once (admin PowerShell) so every build is signed with the same certificate; until then each build makes a throwaway one,
 which has to be trusted again.
 
 ## Microsoft Store (`inkling-store` artifact)
-`Inkling-Store-*.appx`, unsigned, with the identity Partner Center reserved for **Inkling: Picture Markup** (Store ID 9NG9W03TG538):
+`Inkling-Store.msixbundle`, unsigned, with the identity Partner Center reserved for **Inkling: Picture Markup** (Store ID 9NG9W03TG538):
 Name `ChandelleSoftworks.InklingPictureMarkup`, Publisher `CN=F2EC5F72-C3AF-4EB9-B470-65A19D9625F7`, PublisherDisplayName `Chandelle Softworks`.
 The Start menu shows plain "Inkling". Upload it in Partner Center > the product > a new submission > Packages; the Store signs it.
 
