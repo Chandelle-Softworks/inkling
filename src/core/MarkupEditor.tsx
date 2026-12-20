@@ -150,10 +150,12 @@ function drawBubble(g: CanvasRenderingContext2D, it: Item, p: { x: number; y: nu
     for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; puffs.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a), br * (k % 2 ? 0.9 : 1.05)]); }
     // the trail: the further the tip is from the cloud, the more puffs, each smaller than the last
     const edge = 1 / Math.hypot(ux / (rx + br), uy / (ry + br)), gap = d - edge, trail: [number, number, number][] = [];
+    let px = -uy, py = ux; if (py > 0.05 || (Math.abs(py) <= 0.05 && px < 0)) { px = -px; py = -py; }
     if (gap > it.h * 0.6) {
       const m = Math.max(1, Math.min(10, Math.round(gap / (it.h * 1.3)))), r0 = it.h * 0.42, r1 = it.h * 0.16;
       for (let k = 0; k < m; k++) { const f = m === 1 ? 0.6 : 0.15 + 0.85 * (k / (m - 1)), r = m === 1 ? (r0 + r1) / 2 : r0 + (r1 - r0) * (k / (m - 1)), s = edge + gap * f - (k === m - 1 ? r : 0);
-        trail.push([cx + ux * s, cy + uy * s, r]); }
+        const t = (s - edge) / gap, bend = Math.sin(Math.PI * t) * gap * 0.22;   // a cartoony arc, bowed upward (or right when it runs straight up / down)
+        trail.push([cx + ux * s + px * bend, cy + uy * s + py * bend, r]); }
     }
     g.lineWidth = ow * 2;   // drawn twice as thick: the fill below covers the inner half (and every seam between puffs)
     const cloud = new Path2D(); cloud.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
