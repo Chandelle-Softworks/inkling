@@ -29,3 +29,5 @@ images, and the clipboard permission sticks, so it opens with the picture on you
 - A new `../ui` export or prop must also be added to any host app's own `ui` module.
 
 - Run tests on the Mac mini (`ssh mac`), never on Windows: `git archive` HEAD -> mktemp -d dir -> npm ci -> npx tsc --noEmit -> npx vitest run -> rm.
+
+@AGENTS.md
