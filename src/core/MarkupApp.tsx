@@ -2,17 +2,26 @@
 // picture on the clipboard (or a blank white page), Ctrl+V on a blank page makes the pasted picture the page (later pastes land as layers,
 // the editor's own behavior), Open image replaces the page, Copy / Save PNG get the result out. State lives only in this tab.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { MarkupEditor, NOPAD, flattenMarkup, itemsAtPad } from "./MarkupEditor";
+import { MarkupEditor, NOPAD, box, flattenMarkup, itemsAtPad } from "./MarkupEditor";
 import { Btn, PickerInput, canvasBlob, copyPicture } from "../ui";
 import type { Item, Pad } from "./types";
 import { contentBox } from "./geom";
 
-interface Doc { img: string; blank: boolean; now: Item[]; past: Item[][]; fut: Item[][]; pad: Pad }
+/** One undo step: the marks, and the picture they sit on (a crop changes the picture, so undo brings it back). */
+interface Frame { now: Item[]; img: string; pad: Pad; blank: boolean }
+interface Doc { img: string; blank: boolean; now: Item[]; past: Frame[]; fut: Frame[]; pad: Pad }
+const frame = (d: Doc): Frame => ({ now: d.now, img: d.img, pad: d.pad, blank: d.blank });
+/** Back to a step: its marks, and its picture when that differs (otherwise the pad stays as the editor fitted it). */
+const restore = (d: Doc, f: Frame): Doc => (f.img === d.img ? { ...d, now: f.now } : { ...d, now: f.now, img: f.img, pad: f.pad, blank: f.blank });
+
 /** The picture and its marks as data: `img` = the picture (a data URL), drawn at (pad.l, pad.t) of the flattened picture; `items` = the marks,
  *  in the flattened picture's pixels. */
 export interface MarkupMarks { img: string; items: Item[]; pad: Pad }
 
 /** A white page for a blank start (the editor draws on a picture). */
+/** Inky, Inkling's mark: an ink drop with a face on a mint swoosh (public/inkling-icon.svg is the same drawing). */
+const INKY = <svg width="28" height="28" viewBox="0 0 64 64" role="img" aria-label="Inkling"><rect width="64" height="64" rx="15" fill="#1a2340" /><path d="M32 12c7 10 13 17 13 25a13 13 0 01-26 0c0-8 6-15 13-25z" fill="#fff4e0" /><circle cx="27" cy="38" r="2.4" fill="#1a2340" /><circle cx="37" cy="38" r="2.4" fill="#1a2340" /><path d="M28 44q4 3 8 0" stroke="#1a2340" strokeWidth="2" fill="none" strokeLinecap="round" /><path d="M14 54q9-5 18 0t18 0" stroke="#3ee6b0" strokeWidth="3.5" fill="none" strokeLinecap="round" /><path d="M50 12l1.4 3 3 1.4-3 1.4-1.4 3-1.4-3-3-1.4 3-1.4z" fill="#ff6fb5" /></svg>;
+
 export function blankPage(w = 1600, h = 1000): string {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const g = c.getContext("2d"); if (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); }
@@ -57,8 +66,12 @@ export interface MarkupAppProps {
   /** Host buttons next to Copy / Save: getPng = the flattened picture (with the border when on), say = the status message,
    *  getMarks = the picture and its marks as data, for a host that needs more than the flat PNG. */
   extraActions?: (getPng: () => Promise<Blob>, say: (msg: string) => void, getMarks: () => MarkupMarks) => ReactNode;
+  /** A frameless desktop window's own controls (minimise / maximise / close), at the header's far right. */
+  windowControls?: ReactNode;
+  /** Attributes that make the header's empty space drag the window (e.g. Tauri's { "data-tauri-drag-region": "" }). */
+  dragRegion?: Record<string, string>;
 }
-export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote = "Opened the picture", extraActions }: MarkupAppProps = {}) {
+export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote = "Opened the picture", extraActions, windowControls, dragRegion }: MarkupAppProps = {}) {
   const [doc, setDoc] = useState<Doc>(() => fresh(blankPage(), true));
   const [msg, setMsg] = useState("");
   const [border, setBorderState] = useState(() => { try { return localStorage.getItem("markup.border") !== "0"; } catch { return true; } });
@@ -113,12 +126,26 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
 
   // same undo / redo stacks as the embedded editor (keep = a drag step, false = undo)
   const setItems = useCallback((f: (x: Item[]) => Item[], keep?: boolean) => setDoc(o => {
-    if (keep === false) return o.past.length ? { ...o, now: o.past[o.past.length - 1], past: o.past.slice(0, -1), fut: [o.now, ...o.fut] } : o;
+    if (keep === false) return o.past.length ? { ...restore(o, o.past[o.past.length - 1]), past: o.past.slice(0, -1), fut: [frame(o), ...o.fut] } : o;
     const now = f(o.now);
-    return keep ? { ...o, now } : { ...o, now, past: [...o.past, o.now], fut: [] };
+    return keep ? { ...o, now } : { ...o, now, past: [...o.past, frame(o)], fut: [] };
   }), []);
   const onUndo = useCallback(() => setItems(x => x, false), [setItems]);
-  const onRedo = useCallback(() => setDoc(o => (o.fut.length ? { ...o, now: o.fut[0], past: [...o.past, o.now], fut: o.fut.slice(1) } : o)), []);
+  const onRedo = useCallback(() => setDoc(o => (o.fut.length ? { ...restore(o, o.fut[0]), past: [...o.past, frame(o)], fut: o.fut.slice(1) } : o)), []);
+  /** Crop (the editor's Crop tool, r in canvas px): the page becomes that part of it, white where it ran past the picture; marks keep their place
+   *  on the page and the ones wholly outside go. One undo step (the picture comes back with it). */
+  const cropTo = useCallback(async (r: { x: number; y: number; w: number; h: number }) => {
+    const o = docRef.current, im = new Image(); im.src = o.img;
+    try { await im.decode(); } catch { setMsg("Couldn't crop this picture"); return; }
+    const c = document.createElement("canvas"); c.width = r.w; c.height = r.h;
+    const g = c.getContext("2d"); if (!g) return;
+    g.fillStyle = "#fff"; g.fillRect(0, 0, r.w, r.h); g.drawImage(im, o.pad.l - r.x, o.pad.t - r.y);
+    const img = c.toDataURL("image/png");
+    const kept = itemsAtPad(o.now, o.pad).filter(it => { const b = box(it, g); return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y; })
+      .map(it => ({ ...it, canvasOrigin: [r.x, r.y] as [number, number] }));   // the crop's corner is the new page's 0, 0
+    setDoc(d => (d.img !== o.img ? d : { ...d, img, pad: NOPAD, blank: false, now: itemsAtPad(kept, NOPAD), past: [...d.past, frame(d)], fut: [] }));
+    setMsg("Cropped (Ctrl+Z puts it back)");
+  }, []);
 
   /** Border on: Copy / Save PNG carry a thin gray border, so added white space still shows on a white page or chat. */
   const flat = async () => { const c = await flattenMarkup(doc.img, doc.now, doc.pad), g = c.getContext("2d"); if (g && border) { g.strokeStyle = "#c4cbd6"; g.lineWidth = 2; g.strokeRect(1, 1, c.width - 2, c.height - 2); } return c; };
@@ -126,7 +153,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
   const copy = async () => { const e = await copyPicture(await flat()); setMsg(e || "Copied to the clipboard"); };
   const save = async () => {
     const url = URL.createObjectURL(await canvasBlob(await flat()));
-    const a = document.createElement("a"); a.href = url; a.download = `markup-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.png`; a.click();
+    const a = document.createElement("a"); a.href = url; a.download = `inkling-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.png`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000); setMsg("Saved a PNG to Downloads");
   };
   // Edge refuses clipboard reads outright for the offline file (file://, no prompt, policy or not): say Ctrl+V, which always works.
@@ -142,19 +169,24 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
   };
 
   return <div className="mka" data-testid="markup-app">
-    <div className="mka-top">
-      <h1>Markup</h1>
-      <Btn size="sm" variant="ghost" icon="plus" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}>New</Btn>
-      <label className="btn btn-sm btn-ghost mka-open"><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readPicture(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
-      <Btn size="sm" variant="ghost" icon="files" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
-      <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
-      <Btn size="sm" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
-      {extraActions?.(getPng, setMsg, () => ({ img: doc.img, items: itemsAtPad(doc.now, doc.pad), pad: doc.pad }))}
-      <Btn size="sm" variant="ghost" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}>Border</Btn>
-      <span className="mka-msg" role="status">{msg}</span>
+    <div className={`mka-top${windowControls ? " mka-frameless" : ""}`} {...dragRegion}>
+      <span className="mka-brand" {...dragRegion}>{INKY}<h1>Inkling</h1></span>
+      <span className="mka-acts">
+        <Btn size="sm" variant="ghost" icon="plus" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}>New</Btn>
+        <label className="btn btn-sm btn-ghost mka-open"><span className="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M4 7h6l2 2h8v9H4z" /></svg></span><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readPicture(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
+        <Btn size="sm" variant="ghost" icon="paste" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
+        <Btn size="sm" variant="ghost" icon="border" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}>Border</Btn>
+      </span>
+      <span className="mka-msg" role="status" {...dragRegion}>{msg}</span>
+      <span className="mka-acts">
+        {extraActions?.(getPng, setMsg, () => ({ img: doc.img, items: itemsAtPad(doc.now, doc.pad), pad: doc.pad }))}
+        <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
+        <Btn size="sm" variant="primary" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
+      </span>
+      {windowControls && <span className="mka-win" role="group" aria-label="Window">{windowControls}</span>}
     </div>
     <div className="mka-ed">
-      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} />
+      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} layout="dock" hint={false} onCrop={viewOnly ? undefined : cropTo} />
     </div>
   </div>;
 }

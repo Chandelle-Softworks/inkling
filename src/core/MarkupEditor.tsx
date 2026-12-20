@@ -14,7 +14,7 @@ import { fromPx, toPx, type Live } from "./live";
 import { Btn, PickerInput } from "../ui";
 import "./editor.css";
 
-type Tool = "interact" | "select" | "arrow" | "line" | "box" | "ellipse" | "pen" | "text" | "label" | "shape" | "sticker" | "erase";
+type Tool = "interact" | "select" | "arrow" | "line" | "box" | "ellipse" | "pen" | "text" | "label" | "shape" | "sticker" | "erase" | "crop";
 /** Stickers: a stroked check / X stamp, with the person's initials beside it when they typed some. */
 export const STICKERS: { k: ShapeKind; label: string; glyph: string }[] = [{ k: "check", label: "Check", glyph: "✔" }, { k: "x", label: "X", glyph: "✘" },
   { k: "no", label: "No", glyph: "🚫" }, { k: "question", label: "Question", glyph: "❓" }, { k: "chevron", label: "Chevron", glyph: "›" }];
@@ -88,6 +88,11 @@ export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items:
       if (it.text) { g.font = initialsFont(h); g.textBaseline = "bottom"; g.fillText(it.text, x + w * 1.02, y + h); }
     }
     else if (it.t === "shape") { shapePath(g, it.shape || "star", it.x, it.y, it.w, it.h); g.fill(); g.strokeStyle = darker(it.color); g.lineWidth = Math.max(1.5, lw * 0.5); g.stroke(); }
+    else if (it.t === "pen" && it.pts && it.pw?.length === it.pts.length && it.pts.length > 1) {   // a stylus stroke: each piece as thick as the pressure there
+      const base = g.lineWidth, p = it.pts, w = it.pw;
+      for (let k = 1; k < p.length; k++) { g.beginPath(); g.lineWidth = base * (0.35 + 1.3 * (w[k - 1] + w[k]) / 2); g.moveTo(p[k - 1][0], p[k - 1][1]); g.lineTo(p[k][0], p[k][1]); g.stroke(); }
+      g.lineWidth = base;
+    }
     else if (it.t === "pen" && it.pts) { g.beginPath(); it.pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
     else if (it.t === "arrow") {
       const x2 = it.x + it.w, y2 = it.y + it.h, a = Math.atan2(it.h, it.w), hl = lw * 5;
@@ -140,9 +145,13 @@ function plate(it: Item, g: CanvasRenderingContext2D, lines: string[]) {
   return { x: it.x - px, y: it.y - py, w: w + 2 * px, h: lines.length * it.h * 1.25 + 2 * py - it.h * 0.25 };
 }
 /** Bounding box of an item (normalized, so a box or arrow drawn up / left still hit-tests). */
-function box(it: Item, g?: CanvasRenderingContext2D | null) {
+export function box(it: Item, g?: CanvasRenderingContext2D | null) {
   if (it.t === "pen" && it.pts?.length) { const xs = it.pts.map(p => p[0]), ys = it.pts.map(p => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; }
-  if (it.t === "text") { if (g) g.font = font(it); const n = g ? wrapLines(g, it.text || "", textW(it)).length : (it.text || "").split("\n").length; return { x: it.x, y: it.y, w: textW(it), h: n * it.h * 1.25 }; }
+  if (it.t === "text") {   // the words' own box: as wide as the longest line (the wrap width is only the most it may take)
+    if (!g) return { x: it.x, y: it.y, w: textW(it), h: (it.text || "").split("\n").length * it.h * 1.25 };
+    g.font = font(it); const lines = wrapLines(g, it.text || "", textW(it));
+    return { x: it.x, y: it.y, w: Math.min(textW(it), Math.max(it.h, ...lines.map(l => g.measureText(l).width))), h: lines.length * it.h * 1.25 };
+  }
   if (it.t === "shape" && isSticker(it.shape) && it.text) {   // the initials beside it are part of the sticker (select / move / grow room)
     const h = Math.abs(it.h); let tw = it.text.length * h * 0.32;
     if (g) { g.save(); g.font = initialsFont(h); tw = g.measureText(it.text).width; g.restore(); }
@@ -151,6 +160,19 @@ function box(it: Item, g?: CanvasRenderingContext2D | null) {
   return { x: Math.min(it.x, it.x + it.w), y: Math.min(it.y, it.y + it.h), w: Math.abs(it.w), h: Math.abs(it.h) };
 }
 
+/** The toolbar's line icons (24 box, drawn with currentColor; each tool has its own colour in editor.css). */
+const ICONS: Record<string, string> = {
+  select: '<path d="M6 4l12 7-5.5 1.5L10 18z"/>',
+  comment: '<path d="M4 6h16v9H10l-4 3v-3H4z"/>',
+  text: '<path d="M6 6h12M12 6v13M9 19h6"/>',
+  shapes: '<path d="M5 19L18 6M10 6h8v8"/>',
+  symbols: '<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/>',
+  pen: '<path d="M5 19c3-1 4-6 7-9l3-3 2 2-3 3c-3 3-8 4-9 7z"/><path d="M14 6l4 4"/>',
+  erase: '<path d="M9 19h10M5 15l8-9 6 6-6 7H9z"/>',
+  crop: '<path d="M7 3v14h14"/><path d="M3 7h14v14"/>',
+  interact: '<path d="M8 13V6a1.5 1.5 0 013 0v6M11 11V5a1.5 1.5 0 013 0v6M14 11V6.5a1.5 1.5 0 013 0V14a6 6 0 01-6 6h-1a5 5 0 01-4.2-2.3L4 13.5a1.5 1.5 0 012.5-1.6L8 14"/>',
+};
+const icon = (k: string) => <svg className={`mk-ic mk-ic-${k}`} width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: ICONS[k] }} />;
 export const NOPAD: Pad = { t: 0, r: 0, b: 0, l: 0 };
 const SIDES: [keyof Pad, string][] = [["t", "Top"], ["r", "Right"], ["b", "Bottom"], ["l", "Left"]];
 /** Move items; a label's arrow tip stays where it is (dragging a label re-routes its arrow). */
@@ -181,8 +203,12 @@ export interface MarkupApi {
   stamp: (pin: string, shape: ShapeKind) => void;
 }
 
-export function MarkupEditor({ img, items: storedItems, setItems: storeItems, onRedo, onUndo, pad, setPad, active, onCopy, hint = true, textPx, popOut = true, textBg = "none", fit, viewOnly = false, strip, live, api }: { img: string; items: Item[]; setItems: (f: (x: Item[]) => Item[], keep?: boolean) => void;
+export function MarkupEditor({ img, items: storedItems, setItems: storeItems, onRedo, onUndo, pad, setPad, active, onCopy, hint = true, textPx, popOut = true, textBg = "none", fit, viewOnly = false, strip, live, api, layout = "bar", onCrop }: { img: string; items: Item[]; setItems: (f: (x: Item[]) => Item[], keep?: boolean) => void;
   onRedo: () => void; onUndo: () => void; pad: Pad; setPad: (p: Pad) => void; active: boolean; onCopy?: () => void; hint?: boolean; textPx?: number; popOut?: boolean;
+  /** "bar" (default): the toolbar sits on top of the canvas. "dock": the canvas fills the editor and the tools float in a dock at the bottom
+   *  (labelled, touch and pen sized), the view controls top right, the text background over the dock while it applies (Inkling app). */ layout?: "bar" | "dock";
+  /** Crop tool (shown only when given): the user drags round the part to keep; the host gets that rectangle in canvas px (the picture sits at
+   *  pad.l, pad.t) and replaces the picture, marks and pad itself (MarkupApp: one undo step). */ onCrop?: (r: { x: number; y: number; w: number; h: number }) => void;
   /** New text boxes' background: "none" (the site) or a color (the Markup app: white plate + border in the text color). */ textBg?: string;
   /** The Markup app: the canvas always crops to its content, live (shrinks and grows): "marks" = only the marks (a blank page), "picture" = the picture
    *  plus any marks outside it. Off on the site (+ space there instead). */ fit?: "marks" | "picture";
@@ -220,7 +246,8 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const [zoom, setZoom] = useState(0);   // 0 = fit
   const [sel, setSel] = useState(-1);
   const [tx, setTx] = useState<{ x: number; y: number; left: number; top: number; val: string; i: number; w: number; tip?: [number, number]; meta?: Record<string, unknown> } | null>(null);   // the inline text box
-  const drag = useRef<{ mode: "new" | "move" | "size" | "tip" | "rot" | "erase"; x: number; y: number; i: number } | null>(null);
+  const drag = useRef<{ mode: "new" | "move" | "size" | "tip" | "rot" | "erase" | "crop"; x: number; y: number; i: number } | null>(null);
+  const [crop, setCrop] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);   // the Crop tool's rectangle while dragging
   const [fitTick, setFitTick] = useState(0);   // bumped on pointer up: a finished drag re-crops
   const padRef = useRef(pad);
   padRef.current = pad;
@@ -267,7 +294,13 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   useEffect(() => { const im = new Image(); im.onload = () => setBase(im); im.src = img; setSel(-1); setTx(null); setCanvasScale(null); setRoom(NOPAD); projection.current = null; }, [img]);
   useEffect(() => { const c = cv.current;
     if (c && live) { c.width = live.w; c.height = live.h; draw(c, null, items, tx ? -1 : sel, undefined, tx?.i ?? -1, { lw }); }
-    else if (c && base) { c.width = base.naturalWidth + pad.l + pad.r; c.height = base.naturalHeight + pad.t + pad.b; draw(c, base, items, tx ? -1 : sel, pad, tx?.i ?? -1); } });   // every render: a live layer's marks follow its content   // pop: popping out / back mounts a NEW canvas (portal), redraw it
+    else if (c && base) { c.width = base.naturalWidth + pad.l + pad.r; c.height = base.naturalHeight + pad.t + pad.b; draw(c, base, items, tx ? -1 : sel, pad, tx?.i ?? -1);
+      const g = crop && c.getContext("2d");
+      if (g) {   // Crop: dim what goes, dashed edge round what stays
+        const x = Math.min(crop.x0, crop.x1), y = Math.min(crop.y0, crop.y1), w = Math.abs(crop.x1 - crop.x0), h = Math.abs(crop.y1 - crop.y0), L = Math.max(2, c.width / 400);
+        g.save(); g.fillStyle = "rgba(20,24,40,.45)"; g.beginPath(); g.rect(0, 0, c.width, c.height); g.rect(x, y, w, h); g.fill("evenodd");
+        g.setLineDash([L * 4, L * 3]); g.lineWidth = L; g.strokeStyle = "#fff"; g.strokeRect(x, y, w, h); g.restore();
+      } } });   // every render: a live layer's marks follow its content   // pop: popping out / back mounts a NEW canvas (portal), redraw it
   // Crop to content (fit): after every edit, undo / redo and finished drag, the white space around the content becomes exactly the margin it needs.
   // The pad may go negative (crops into a blank page); marks stay anchored to the picture through their canvasOrigin.
   useEffect(() => {
@@ -370,6 +403,12 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const kindOf = (it: Item): Tool => it.t === "shape" ? (STICKERS.some(s => s.k === it.shape) ? "sticker" : "shape") : it.t === "text" ? (it.tip ? "label" : "text") : it.t === "img" ? "select" : it.t;
   /** A drawing tool over a placed mark of its own kind doesn't place another one (double-click edits it); Shift places anyway. */
   const sameKindAt = (x: number, y: number) => eraseHit(x, y, it => kindOf(it) === tool);
+  const penAt = useRef(0);   // when a stylus (S Pen, Surface pen) last touched or hovered: palm rejection ignores fingers for a moment after
+  const penErase = useRef(false);   // this stroke erases: the pen's eraser end or its side button is held
+  /** A stylus's pressure, or undefined for a mouse / finger / a pen that reports none (0.5 = no data in the spec). */
+  const pressure = (e: React.PointerEvent | PointerEvent) => (e.pointerType === "pen" && e.pressure > 0 && e.pressure !== 0.5 ? e.pressure : undefined);
+  /** Palm rejection: a touch while a pen is in use (or was in the last 1.5 s) is a resting hand, not a mark. */
+  const palm = (e: React.PointerEvent) => { if (e.pointerType === "pen") { penAt.current = Date.now(); return false; } return e.pointerType === "touch" && Date.now() - penAt.current < 1500; };
   const made = useRef<{ i: number; t: number }[]>([]);   // marks placed by recent clicks: a double-click takes them back
   /** Open the inline text box right under the pointer (i = the label being re-edited, -1 = a new one). */
   const openText = (e: { clientX: number; clientY: number }, x: number, y: number, i = -1, tip?: [number, number]) => {
@@ -392,6 +431,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   } : null;
   /** Right-click with a drawing tool on or near an anchor: the host's own menu (with Interact the live content hears the click itself). */
   const context = (e: React.MouseEvent) => {
+    if (Date.now() - penAt.current < 1500) { e.preventDefault(); return; }   // the S Pen's side button erases; it must not open a menu
     if (!live?.onContext || tool === "interact" || viewOnly) return;
     const pin = live.nearest?.(at(e)); if (!pin) return;
     e.preventDefault(); live.onContext(pin, { clientX: e.clientX, clientY: e.clientY });
@@ -408,6 +448,14 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   };
   const down = (e: React.PointerEvent) => {
     if (tool === "interact" || viewOnly) return;
+    if (palm(e)) return;
+    // The pen's eraser end (buttons 32) or side button (S Pen: buttons 2) erases, whatever tool is on.
+    penErase.current = e.pointerType === "pen" && ((e.buttons & 32) !== 0 || (e.buttons & 2) !== 0 || e.button === 5 || e.button === 2);
+    if (penErase.current) {
+      const [x, y] = at(e); (e.target as Element).setPointerCapture?.(e.pointerId); setSel(-1); e.preventDefault();
+      const i = eraseHit(x, y); setItems(v => (i >= 0 ? v.filter((_, k) => k !== i) : v));
+      drag.current = { mode: "erase", x, y, i: -1 }; return;
+    }
     if ((e.target as HTMLElement).closest("textarea")) return;
     if (tx) { commitText(); return; }
     const [x, y] = at(e);
@@ -419,6 +467,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     // a selected chevron's round handle turns it
     const rh = tool === "select" && sel >= 0 && items[sel] ? rotHandle(items[sel]) : null;
     if (rh && Math.hypot(x - rh[0], y - rh[1]) < lw * 4) { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { mode: "rot", x, y, i: sel }; setItems(v => v); return; }
+    if (tool === "crop") { (e.target as Element).setPointerCapture?.(e.pointerId); setSel(-1); e.preventDefault(); setCrop({ x0: x, y0: y, x1: x, y1: y }); drag.current = { mode: "crop", x, y, i: -1 }; return; }
     if (tool === "erase") {   // click or drag across marks: each one touched goes (one drag = one undo step)
       (e.target as Element).setPointerCapture?.(e.pointerId); setSel(-1);
       const i = eraseHit(x, y); setItems(v => (i >= 0 ? v.filter((_, k) => k !== i) : v));
@@ -444,35 +493,51 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     // Re-save the current white space with every new mark so drawing in it cannot reset the padding.
     setPad({ ...padRef.current });
     setItems(v => [...v, tool === "sticker" ? { t: "shape", shape: sticker, x, y, w: 0, h: 0, color, ...(initials.trim() ? { text: initials.trim() } : {}) }
-      : tool === "shape" ? { t: "shape", shape, x, y, w: 0, h: 0, color } : { t: tool, x, y, w: 0, h: 0, color, pts: tool === "pen" ? [[x, y]] : undefined }]);
+      : tool === "shape" ? { t: "shape", shape, x, y, w: 0, h: 0, color }
+      : { t: tool, x, y, w: 0, h: 0, color, pts: tool === "pen" ? [[x, y]] : undefined, ...(tool === "pen" && pressure(e) !== undefined ? { pw: [pressure(e)!] } : {}) }]);
     drag.current = { mode: "new", x, y, i: items.length };
     made.current = [...made.current.filter(m => Date.now() - m.t < 600), { i: items.length, t: Date.now() }];
   };
   const move = (e: React.PointerEvent) => {
     if (tool === "interact" && !drag.current) return;
+    if (palm(e)) return;
     hover.current = at(e);
     const d = drag.current;
     if (!d) { const c = cv.current; if (c && tool !== "select" && tool !== "erase" && tool !== "label") { const [hx, hy] = at(e); c.style.cursor = !e.shiftKey && sameKindAt(hx, hy) >= 0 ? "not-allowed" : ""; } return; }
     const [x, y] = at(e);
+    if (d.mode === "crop") { setCrop(r => (r ? { ...r, x1: x, y1: y } : r)); return; }
     if (d.mode === "erase") { const i = eraseHit(x, y); if (i >= 0) setItems(v => v.filter((_, k) => k !== i), true); return; }
     setItems(v => v.map((it, k) => {
       if (k !== d.i) return it;
       if (d.mode === "new") {
-        if (it.t === "pen") return { ...it, pts: [...(it.pts || []), [x, y]] };
+        if (it.t === "pen") {   // a stylus sends many points per frame: take them all (getCoalescedEvents) so fast strokes stay smooth
+          const evs = (e.pointerType === "pen" && e.nativeEvent.getCoalescedEvents?.()) || [], pts = evs.length ? evs.map(c => at(c)) : [[x, y] as [number, number]];
+          if (!it.pw) return { ...it, pts: [...(it.pts || []), ...pts] };
+          const ps = evs.length ? evs.map(c => pressure(c) ?? 0.5) : [pressure(e) ?? 0.5];
+          return { ...it, pts: [...(it.pts || []), ...pts], pw: [...it.pw, ...ps] };
+        }
         if (it.t === "shape") { const s = Math.max(Math.abs(x - it.x), Math.abs(y - it.y)); return { ...it, w: x < it.x ? -s : s, h: y < it.y ? -s : s }; }   // a shape stays square-boxed: its drag sets the size
         return { ...it, w: x - it.x, h: y - it.y };
       }
       if (d.mode === "tip") return { ...it, tip: [x, y] as [number, number] };
       if (d.mode === "rot") { const b = box(it); return { ...it, rot: Math.atan2(y - (b.y + b.h / 2), x - (b.x + b.w / 2)) }; }
       const dx = x - d.x, dy = y - d.y;
-      if (d.mode === "size") return it.t === "img" ? { ...it, w: Math.max(20, it.w + dx), h: Math.max(20, (it.w + dx) * it.h / it.w) } : it.t === "text" ? { ...it, w: Math.max(it.h * 3, textW(it) + dx) } : it.t === "pen" ? it : { ...it, w: it.w + dx, h: it.h + dy };
+      if (d.mode === "size") return it.t === "img" ? { ...it, w: Math.max(20, it.w + dx), h: Math.max(20, (it.w + dx) * it.h / it.w) } : it.t === "text" ? { ...it, w: Math.max(it.h * 3, box(it, g2()).w + dx) } : it.t === "pen" ? it : { ...it, w: it.w + dx, h: it.h + dy };
       return shift([it], dx, dy)[0];
     }), true);
     if (d.mode !== "new") { const p = at(e); drag.current = { ...d, x: p[0], y: p[1] }; }
   };
   /** Pointer up: a shape that was only clicked (no drag) becomes the default size (3% of the picture's width) centred on the click. */
   const up = () => {
-    const d = drag.current; drag.current = null; projection.current = null; setFitTick(n => n + 1);
+    const d = drag.current; drag.current = null; penErase.current = false; projection.current = null; setFitTick(n => n + 1);
+    if (d?.mode === "crop") {   // the rectangle, kept inside the canvas; a click or a sliver crops nothing
+      const c = cv.current, r = crop; setCrop(null);
+      if (!c || !r) return;
+      const x = Math.max(0, Math.round(Math.min(r.x0, r.x1))), y = Math.max(0, Math.round(Math.min(r.y0, r.y1)));
+      const w = Math.min(c.width, Math.round(Math.max(r.x0, r.x1))) - x, h = Math.min(c.height, Math.round(Math.max(r.y0, r.y1))) - y;
+      if (w >= 8 && h >= 8) { onCrop?.({ x, y, w, h }); setTool("select"); }
+      return;
+    }
     if ((d?.mode !== "new" && d?.mode !== "size") || items[d.i]?.t !== "shape") return;
     const s = Math.max(16, Math.round((base?.naturalWidth || 900) * 0.03));
     // a shape dragged up / left has negative w / h: store its box normalized, so the resize handle (bottom right) is always on the corner it shows
@@ -502,7 +567,8 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     setPad(next);
   };
   /** Every toolbar tool is the same square button (.srv-tool); a drop-down one carries a small caret in its corner. */
-  const T = (t: Tool, label: string, glyph: React.ReactNode, testid?: string) => <Btn size="sm" variant="secondary" className="srv-tool" pressed={tool === t} aria-label={label} title={label} data-testid={testid} onClick={() => setTool(t)}>{glyph}</Btn>;
+  const T = (t: Tool, label: string, glyph: React.ReactNode, testid?: string, short?: string) => <Btn size="sm" variant="secondary" className="srv-tool" pressed={tool === t} aria-label={label} title={label} data-testid={testid} onClick={() => setTool(t)}>{glyph}{short && <span className="mk-lbl">{short}</span>}</Btn>;
+  const dock = layout === "dock" && !live;
   const padded = pad.t + pad.r + pad.b + pad.l > 0;
   // Toolbar menus (shapes / symbols drawer, color): one open at a time; a press anywhere outside closes it
   const [menu, setMenu] = useState<"shapes" | "marks" | "color" | null>(null);
@@ -550,9 +616,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const lastMark = MARKS.find(m => m.id === shape) ?? MARKS[0];
   const drawerBtns = (list: Pick[], gapAt = -1) => list.map((m, n) => <Btn key={m.testid} size="sm" className={`srv-tool mk-shape${n === gapAt ? " mk-gap" : ""}`} style={{ "--i": n } as React.CSSProperties} pressed={m.on} aria-label={m.label} title={m.label} data-testid={m.testid} onClick={() => { m.pick(); setMenu(null); }}>{m.glyph}</Btn>);   // a pinned drawer stays open (isOpen)
   const caret = <span className="mk-caret" aria-hidden="true">▾</span>;
-  const commentIcon = <svg width="17" height="16" viewBox="0 0 17 16" aria-hidden="true"><path d="M2 2.5h13v8.5H8l-3.5 3v-3H2z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>;
   const initialsBox = tool === "sticker" && <input className="mk-initials" type="text" maxLength={4} size={5} aria-label="Initials on stickers" data-testid="mk-initials" placeholder="Initials" title="Your initials, added beside each sticker (leave empty for none)" value={initials} onChange={e => setInitials(e.target.value)} />;
-  const cursorIcon = <svg width="13" height="15" viewBox="0 0 13 15" aria-hidden="true"><path d="M1 1v11.5l3-2.8 2 4.3 2-.9-2-4.2h4.2z" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" /></svg>;
   const removeSpace = () => { if (pad.l || pad.t) storeItems(v => shiftAll(itemsAtPad(v, pad), -pad.l, -pad.t), true); scrollGoal.current = null; setPad(NOPAD); setRoom(NOPAD); setCanvasScale(null); };
   /** Move the editor into its own window: same styles, theme and edition as the page; closing that window brings it back. */
   const popOutNow = () => {
@@ -561,7 +625,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const win = window.open("", "", `popup,width=${Math.round(w)},height=${Math.round(h)}`);
     if (!win) { alert("The browser blocked the new window. Allow popups for this site and try again."); return; }
     const d = win.document;
-    d.title = "Markup";
+    d.title = "Inkling";
     for (const a of Array.from(document.documentElement.attributes)) d.documentElement.setAttribute(a.name, a.value);
     document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>('link[rel="stylesheet"], style').forEach(n => {
       const c = n.cloneNode(true) as HTMLLinkElement | HTMLStyleElement;
@@ -578,26 +642,28 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     ? <Btn size="sm" variant="ghost" icon="contract" label="Bring the editor back into the page" data-testid="mk-popin" onClick={bringBack} />
     : <Btn size="sm" variant="ghost" icon="external" label="Open in its own window" data-testid="mk-popout" onClick={popOutNow} />);
   const canvasW = (base?.naturalWidth || 900) + pad.l + pad.r, canvasH = (base?.naturalHeight || 600) + pad.t + pad.b;
-  const fitScale = Math.min(1, Math.max(1, stageSize.w - 144) / canvasW, Math.max(1, stageSize.h - 144) / canvasH);
+  const DOCK_H = dock && !viewOnly ? 96 : 0;   // the floating dock covers the bottom of the stage: fit and centre above it
+  const fitScale = Math.min(1, Math.max(1, stageSize.w - 144) / canvasW, Math.max(1, stageSize.h - 144 - DOCK_H) / canvasH);
   const displayScale = canvasScale ?? fitScale * (zoom || 1);
   view.current = { displayScale, fitScale };
+  // the margin round the canvas: 72 px, or (dock) whatever centres a canvas smaller than the stage
+  const mL = dock ? Math.max(72, Math.round((stageSize.w - canvasW * displayScale) / 2)) : 72, mT = dock ? Math.max(72, Math.round((stageSize.h - DOCK_H - canvasH * displayScale) / 2)) : 72;
   const textBackground = items[sel]?.t === "text" ? items[sel].background ?? (items[sel].tip ? items[sel].color : "none") : background;
-  const ed = <div className="srv-ed" data-testid="srv-editor">
-    <div className="srv-bar" role="toolbar" aria-label={viewOnly ? "View tools" : "Markup tools"}>
-      {!viewOnly && <>{live && T("interact", "Interact: use the chart itself (hover, zoom, its own menus)", "✋", "mk-interact")}{T("select", "Select, move, resize", cursorIcon)}
-      {T("label", "Comment: click what you point at, then type (it gets its own arrow)", commentIcon, "mk-label")}
-      {T("text", "Text label", "T")}
+  const toolsJsx = <>{live && T("interact", "Interact: use the chart itself (hover, zoom, its own menus)", icon("interact"), "mk-interact", "Interact")}{T("select", "Select, move, resize", icon("select"), undefined, "Select")}
+      {T("label", "Comment: click what you point at, then type (it gets its own arrow)", icon("comment"), "mk-label", "Comment")}
+      {T("text", "Text label", icon("text"), undefined, "Text")}
       <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!drawOn} aria-label="Shapes" aria-expanded={drawerOpen && drawerKind === "shapes"} data-testid="mk-draws" title="Shapes: arrow, line, rectangle, circle (drag to draw)"
-          onClick={() => { if (!drawOn) lastDrawn.pick(); openMenu("shapes"); }}>{(drawOn ?? lastDrawn).glyph}{caret}</Btn></span>
+          onClick={() => { if (!drawOn) lastDrawn.pick(); openMenu("shapes"); }}>{dock ? icon("shapes") : (drawOn ?? lastDrawn).glyph}{dock && <span className="mk-lbl">Shapes</span>}{caret}</Btn></span>
       <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!markOn} aria-label="Symbols" aria-expanded={drawerOpen && drawerKind === "marks"} data-testid="mk-shapes" title="Symbols: filled shapes and stickers (click to stamp, drag to size)"
-          onClick={() => { if (!markOn) lastMark.pick(); openMenu("marks"); }}>{(markOn ?? lastMark).glyph}{caret}</Btn></span>
+          onClick={() => { if (!markOn) lastMark.pick(); openMenu("marks"); }}>{dock ? icon("symbols") : (markOn ?? lastMark).glyph}{dock && <span className="mk-lbl">Symbols</span>}{caret}</Btn></span>
       {initialsBox}
-      {T("pen", "Draw", "✎")}
-      {T("erase", "Eraser: click or drag across marks to remove them", "⌫")}
-      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" aria-label="Drawing color" aria-expanded={isOpen("color")} data-testid="mk-color" title="Drawing color" onClick={() => openMenu("color")}><span className="mk-swatch" style={{ background: color }} />{caret}</Btn>
+      {T("pen", "Draw", icon("pen"), undefined, "Draw")}
+      {T("erase", "Eraser: click or drag across marks to remove them", icon("erase"), undefined, "Eraser")}
+      {onCrop && T("crop", "Crop: drag round the part to keep", icon("crop"), "mk-crop", "Crop")}
+      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" aria-label="Drawing color" aria-expanded={isOpen("color")} data-testid="mk-color" title="Drawing color" onClick={() => openMenu("color")}><span className="mk-swatch" style={{ background: color }} />{dock && <span className="mk-lbl">Colour</span>}{caret}</Btn>
         {isOpen("color") &&<span className="mk-pop mk-dots" role="group" aria-label="Colors">{DOTS.map(c => <button key={c} type="button" className={`mk-dot${color === c ? " on" : ""}`} style={{ background: c }} aria-label={c} aria-pressed={color === c} onClick={() => { pickColor(c); setMenu(null); }} />)}
-          <label className="srv-color mk-any" title="Any color"><input type="color" aria-label="Any color" value={color} onChange={e => pickColor(e.target.value)} /></label>{pinBtn("color")}</span>}</span>
-      <span className="srv-sep" />
+          <label className="srv-color mk-any" title="Any color"><input type="color" aria-label="Any color" value={color} onChange={e => pickColor(e.target.value)} /></label>{pinBtn("color")}</span>}</span></>;
+  const textBgJsx = <>
       <span className="mk-background" role="group" aria-label="Text box background">
         {wide && <span>Text background</span>}
         <Btn size="sm" pressed={textBackground === "none"} onClick={() => { setBackground("none"); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: "none" } : it)); }}>None</Btn>
@@ -608,33 +674,52 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
             Color <span className="mk-swatch" style={{ background: /^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor }} /></Btn>
           <input ref={bgInput} type="color" className="mk-bginput" tabIndex={-1} aria-label="Text background color" value={/^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor}
             onChange={e => { const bg = e.target.value; setBackground(bg); setBackgroundColor(bg); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: bg } : it)); }} /></span>
-      </span>
-      <span className="srv-sep" />
+      </span></>;
+  const historyJsx = <>
       <Btn size="sm" variant="ghost" icon="undo" label="Undo (Ctrl+Z)" data-testid="srv-undo" onClick={() => { setSel(-1); onUndo(); }} />
       <Btn size="sm" variant="ghost" icon="redo" label="Redo (Ctrl+Y or Ctrl+Shift+Z)" data-testid="srv-redo" onClick={() => { setSel(-1); onRedo(); }} />
-      <Btn size="sm" variant="ghost" icon="trash" label="Delete selected" disabled={sel < 0} onClick={del} />
-      <span className="srv-sep" /></>}
+      <Btn size="sm" variant="ghost" icon="trash" label="Delete selected" disabled={sel < 0} onClick={del} /></>;
+  const viewJsx = <>
       {!live && <><Btn size="sm" variant="ghost" pressed={!zoom && !canvasScale} onClick={() => { scrollGoal.current = null; stage.current?.scrollTo?.(0, 0); setZoom(0); setCanvasScale(null); }}>Fit</Btn>
       <Btn size="sm" variant="ghost" icon="minus" label="Zoom out" onClick={() => { setCanvasScale(null); setZoom(z => Math.max(0.25, (z || 1) / 1.25)); }} />
       <Btn size="sm" variant="ghost" icon="plus" label="Zoom in" onClick={() => { setCanvasScale(null); setZoom(z => Math.min(4, (z || 1) * 1.25)); }} />
       {!viewOnly && padded && <Btn size="sm" variant="ghost" onClick={removeSpace}>Remove space</Btn>}
-      {!viewOnly && <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>}</>}
-      <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span>
+      {!viewOnly && <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>}</>}</>;
+  const endJsx = <>
+      <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span></>;
+  const drawerJsx = <>
       {/* the Symbols drawer: slides down under the toolbar over the canvas (an overlay, so the canvas never jumps when it closes) */}
       {/* (not .mk-pop-wrap: that class's position: relative / inline-flex kept the drawer in the toolbar row) */}
       {!viewOnly && <div className={`mk-drawer${drawerOpen ? " open" : ""}`} role="group" aria-label={drawerKind === "shapes" ? "Shape choices" : "Symbol choices"} aria-hidden={!drawerOpen} inert={!drawerOpen} data-testid="mk-drawer">
         <div className="mk-drawer-in">{drawerKind === "shapes" ? drawerBtns(DRAWS) : drawerBtns(MARKS, SHAPES.length)}{pinBtn(drawerKind)}</div>
-      </div>}
-    </div>
+      </div>}</>;
+  // the text background applies while writing or with a text box selected: in the dock it only shows then
+  const textBgNow = tool === "text" || tool === "label" || items[sel]?.t === "text";
+  const ed = <div className={`srv-ed${dock ? " mk-dock" : ""}`} data-testid="srv-editor">
+    {dock ? <>
+      {!viewOnly && <div className="srv-bar mk-dockbar" role="toolbar" aria-label="Inkling tools">{toolsJsx}<span className="srv-sep" />{historyJsx}{drawerJsx}</div>}
+      {!viewOnly && textBgNow && <div className="mk-float mk-float-text" data-testid="mk-float-text">{textBgJsx}</div>}
+      <div className="mk-float mk-float-view" role="toolbar" aria-label="View">{viewJsx}{endJsx}</div>
+    </> : <div className="srv-bar" role="toolbar" aria-label={viewOnly ? "View tools" : "Markup tools"}>
+      {!viewOnly && <>{toolsJsx}
+      <span className="srv-sep" />
+      {textBgJsx}
+      <span className="srv-sep" />
+      {historyJsx}
+      <span className="srv-sep" /></>}
+      {viewJsx}
+      {endJsx}
+      {drawerJsx}
+    </div>}
     <div className={`srv-stage${live ? " mk-live" : ""}`} ref={stage} onContextMenu={context} aria-label={viewOnly ? "Picture (view only)" : "Markup canvas and surrounding workspace"} onPointerDown={viewOnly ? undefined : down} onPointerMove={viewOnly ? undefined : move} onPointerUp={viewOnly ? undefined : up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={viewOnly ? undefined : dbl}
       onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!viewOnly) addImage(e.dataTransfer.files[0], at(e)); }} onPointerLeave={() => { hover.current = null; }}
       tabIndex={0} onKeyDown={e => { if (!viewOnly && !tx && (e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); del(); } }}>
-      <div className="srv-workspace" style={live ? undefined : { width: Math.max(stageSize.w + pad.l * displayScale, canvasW * displayScale + 144), height: Math.max(stageSize.h + pad.t * displayScale, canvasH * displayScale + 144) }}>
+      <div className="srv-workspace" style={live ? undefined : { width: Math.max(stageSize.w + pad.l * displayScale, canvasW * displayScale + mL + 72), height: Math.max(stageSize.h + pad.t * displayScale, canvasH * displayScale + mT + 72 + DOCK_H), ...(dock ? { padding: `${mT}px 72px ${72 + DOCK_H}px ${mL}px` } : {}) }}>
         {live && <div className="mk-live-node" data-testid="mk-live">{live.node}</div>}
         <canvas ref={cv} className={`srv-cv ${viewOnly || tool === "interact" ? "t-view" : `t-${tool}`}`} data-pass={live && (viewOnly || tool === "interact") ? "" : undefined} style={live ? undefined : { width: canvasW * displayScale, maxWidth: "none" }} />
         {/* expand the canvas: an arrow on each side adds white space there (room for comments) */}
         {!viewOnly && !live && SIDES.map(([sd, name]) => { const cw = canvasW * displayScale, ch = canvasH * displayScale;
-          const pos = sd === "t" ? { left: 72 + cw / 2 - 13, top: 72 - 32 } : sd === "b" ? { left: 72 + cw / 2 - 13, top: 72 + ch + 6 } : sd === "l" ? { left: 72 - 32, top: 72 + ch / 2 - 13 } : { left: 72 + cw + 6, top: 72 + ch / 2 - 13 };
+          const pos = sd === "t" ? { left: mL + cw / 2 - 13, top: mT - 32 } : sd === "b" ? { left: mL + cw / 2 - 13, top: mT + ch + 6 } : sd === "l" ? { left: mL - 32, top: mT + ch / 2 - 13 } : { left: mL + cw + 6, top: mT + ch / 2 - 13 };
           return <button key={sd} type="button" className="mk-grow" style={pos} data-testid={`srv-space-${sd}`} aria-label={`Add space: ${name}`} title={`Add white space on the ${name.toLowerCase()}`}
             onPointerDown={e => e.stopPropagation()} onClick={() => grow(sd)}>{{ t: "↑", r: "→", b: "↓", l: "←" }[sd]}</button>; })}
       </div>

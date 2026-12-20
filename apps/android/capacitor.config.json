@@ -1,0 +1,7 @@
+{
+  "appId": "com.chandellesoftworks.inkling",
+  "appName": "Inkling",
+  "webDir": "www",
+  "backgroundColor": "#1a2340",
+  "android": { "backgroundColor": "#1a2340" }
+}

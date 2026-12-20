@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Inkling",
+  "mainBinaryName": "Inkling",
+  "version": "../package.json",
+  "identifier": "com.chandellesoftworks.inkling",
+  "build": {
+    "frontendDist": "../app"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    },
+    "withGlobalTauri": true
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "publisher": "Chandelle Softworks",
+    "copyright": "Chandelle Softworks"
+  }
+}

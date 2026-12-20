@@ -26,9 +26,30 @@ describe("MarkupApp", () => {
     expect(screen.queryByTestId("mk-copy")).toBeNull();   // one Copy: the header's
   });
 
+  it("a frameless desktop window: the header drags the window and carries the host's window controls; a browser gets neither", () => {
+    const close = vi.fn();
+    const { unmount } = render(<MarkupApp windowControls={<button type="button" aria-label="Close" onClick={close} />} dragRegion={{ "data-tauri-drag-region": "" }} />);
+    const win = screen.getByRole("group", { name: "Window" });
+    fireEvent.click(screen.getByRole("button", { name: "Close" })); expect(close).toHaveBeenCalledOnce();
+    expect(win.parentElement?.hasAttribute("data-tauri-drag-region")).toBe(true);
+    expect(screen.getByRole("status").hasAttribute("data-tauri-drag-region")).toBe(true);
+    unmount(); render(<MarkupApp />);
+    expect(screen.queryByRole("group", { name: "Window" })).toBeNull();
+    expect(document.querySelector("[data-tauri-drag-region]")).toBeNull();
+  });
+  it("uses the dock: labelled tools in a floating toolbar, view controls apart", () => {
+    render(<MarkupApp />);
+    expect(screen.getByTestId("srv-editor").classList.contains("mk-dock")).toBe(true);
+    const dock = screen.getByRole("toolbar", { name: "Inkling tools" });
+    for (const l of ["Select", "Comment", "Text", "Shapes", "Symbols", "Draw", "Eraser"]) expect(dock.textContent).toContain(l);
+    expect(screen.getByRole("toolbar", { name: "View" }).textContent).toContain("Fit");
+  });
+
   it("text boxes start with a colored background; stickers (check / X) take remembered initials", async () => {
     localStorage.removeItem("markup-initials");
     render(<MarkupApp />);
+    expect(screen.queryByTestId("mk-float-text")).toBeNull();   // the dock shows the text background only while it applies
+    await act(async () => { screen.getByRole("button", { name: "Text label" }).click(); });
     expect(screen.getByRole("button", { name: "Color" }).getAttribute("aria-pressed")).toBe("true");
     await act(async () => { screen.getByTestId("mk-shapes").click(); });
     for (const k of ["check", "x", "no", "question", "chevron"]) expect(screen.getByTestId(`mk-sticker-${k}`)).toBeTruthy();
