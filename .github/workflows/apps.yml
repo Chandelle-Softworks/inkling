@@ -57,6 +57,35 @@ jobs:
             & $st.FullName sign /fd SHA256 /f $env:INKLING_PFX /p $env:INKLING_PFX_PW /tr http://timestamp.digicert.com /td SHA256 $_.FullName
             if ($LASTEXITCODE) { throw "signtool failed on $($_.Name)" }
           }
+      # The Microsoft Store package: the identity Partner Center reserved for "Inkling: Picture Markup", unsigned (the Store signs it).
+      # electron-builder writes displayName into the Start menu name too, so the package is unpacked, its tile name set to plain
+      # "Inkling", and packed again.
+      - name: Build the Store package
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          npx electron-builder --win appx --publish never `
+            -c.directories.output=dist-store `
+            -c.appx.identityName=ChandelleSoftworks.InklingPictureMarkup `
+            "-c.appx.publisher=CN=F2EC5F72-C3AF-4EB9-B470-65A19D9625F7" `
+            "-c.appx.publisherDisplayName=Chandelle Softworks" `
+            "-c.appx.displayName=Inkling: Picture Markup"
+          if ($LASTEXITCODE) { throw "electron-builder failed" }
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
+          New-Item -ItemType Directory -Force store | Out-Null
+          Get-ChildItem dist-store/*.appx | ForEach-Object {
+            $dir = Join-Path $env:RUNNER_TEMP ("unpacked-" + $_.BaseName.Replace(' ', '-'))
+            & $sdk.FullName unpack /p $_.FullName /d $dir /o; if ($LASTEXITCODE) { throw "unpack failed" }
+            $m = Join-Path $dir "AppxManifest.xml"; $x = Get-Content $m -Raw
+            $x = $x -replace '(<uap:VisualElements[^>]*?DisplayName=")[^"]*(")', '${1}Inkling${2}'
+            Set-Content $m $x -Encoding utf8
+            Remove-Item (Join-Path $dir "AppxSignature.p7x"), (Join-Path $dir "AppxBlockMap.xml"), (Join-Path $dir "[Content_Types].xml") -ErrorAction SilentlyContinue
+            $out = "store/Inkling-Store-" + ($_.BaseName -replace '[^0-9A-Za-z.]+', '-').Trim('-') + ".appx"
+            & $sdk.FullName pack /d $dir /p $out /o; if ($LASTEXITCODE) { throw "pack failed" }
+            Select-String -Path $m -Pattern 'Identity|DisplayName' | ForEach-Object { $_.Line.Trim() }
+          }
+      - uses: actions/upload-artifact@v4
+        with: { name: inkling-store, path: apps/desktop/store/*.appx, if-no-files-found: error }
       - name: Install instructions
         shell: pwsh
         run: |
