@@ -1,16 +1,14 @@
 {
   "name": "inkling-desktop",
   "private": true,
-  "version": "1.0.0",
-  "description": "Inkling for Windows: the offline Inkling page in its own window, packaged as an MSIX.",
+  "version": "1.1.0",
+  "description": "Inkling for Windows: the offline Inkling page in its own window (Tauri, the system WebView2), packed as an MSIX by .github/workflows/apps.yml.",
   "author": "Chandelle Softworks",
-  "main": "main.cjs",
   "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder --win appx --publish never"
+    "dev": "tauri dev",
+    "build": "tauri build --no-bundle"
   },
   "devDependencies": {
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
+    "@tauri-apps/cli": "^2.13.1"
   }
 }
