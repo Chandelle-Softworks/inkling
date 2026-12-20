@@ -114,9 +114,13 @@
 .mk-float-view .srv-up { margin-left: 4px; padding: 0 6px; }
 .mk-float-text { left: 50%; bottom: 104px; transform: translateX(-50%); }
 .mk-float-text .mk-background > span:first-child { color: var(--muted); }
+/* the text pill pops in and glows mint twice when it appears, so it's noticed (Josiah 2026-12-19); scale is its own property, so the centring transform stays */
+.mk-float-text { animation: mk-pill-pop .35s cubic-bezier(.3,1.6,.5,1) both, mk-pill-glow 1.4s ease-out .35s 2; transform-origin: bottom center; }
+@keyframes mk-pill-pop { from { opacity: 0; scale: .6; } to { opacity: 1; scale: 1; } }
+@keyframes mk-pill-glow { 0% { box-shadow: 0 0 0 0 rgba(62,230,176,.75), 0 2px 4px rgba(0,0,0,.08); } 100% { box-shadow: 0 0 0 12px rgba(62,230,176,0), 0 2px 4px rgba(0,0,0,.08); } }
 @media (max-width: 640px) {   /* phone: the dock wraps to two rows; the text pill moves up under the view pill */
   .mk-dock .mk-dockbar > .srv-tool, .mk-dock .mk-dockbar > .mk-pop-wrap > .srv-tool { width: 52px; min-width: 52px; }
-  .mk-float-text { top: 60px; right: 12px; bottom: auto; left: auto; transform: none; }   /* up out of the way, under the view pill (Josiah 2026-12-19: it covered the picture) */
+  .mk-float-text { top: 60px; right: 12px; bottom: auto; left: auto; transform: none; transform-origin: top right; }   /* up out of the way, under the view pill (Josiah 2026-12-19: it covered the picture) */
   .mk-float-text .btn { min-height: 28px; padding: 2px 10px; }
 }
-@media (prefers-reduced-motion: reduce) { .mk-dock .mk-drawer-in { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mk-dock .mk-drawer-in { transform: none; } .mk-float-text { animation: none; } }
