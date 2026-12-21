@@ -8,7 +8,7 @@ if errorlevel 1 ( echo Could not trust the certificate. Click Yes when Windows a
 echo Step 2 of 2: installing Inkling...
 rem Through Inkling.appinstaller when it's here (and online): Windows then keeps Inkling up to date by itself. Else the bundle beside this file.
 set AUTO=0
-if exist "Inkling.appinstaller" ( powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-AppxPackage -AppInstallerFile '%~dp0Inkling.appinstaller' -ForceUpdateFromAnyVersion" && set AUTO=1 )
+if exist "Inkling.appinstaller" ( powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-AppxPackage -Path '%~dp0Inkling.appinstaller' -AppInstallerFile" && set AUTO=1 )
 if "%AUTO%"=="0" powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-AppxPackage -Path '%~dp0Inkling.msixbundle' -ForceUpdateFromAnyVersion"
 if errorlevel 1 ( echo Install failed: the message above says why. & pause & exit /b 1 )
 if "%AUTO%"=="1" ( echo Done! Inkling is in your Start menu, and it will update itself when a new version comes out. ) else ( echo Done! Inkling is in your Start menu. )
