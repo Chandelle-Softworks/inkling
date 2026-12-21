@@ -14,6 +14,10 @@ const frame = (d: Doc): Frame => ({ now: d.now, img: d.img, pad: d.pad, blank: d
 /** Back to a step: its marks, and its picture when that differs (otherwise the pad stays as the editor fitted it). */
 const restore = (d: Doc, f: Frame): Doc => (f.img === d.img ? { ...d, now: f.now } : { ...d, now: f.now, img: f.img, pad: f.pad, blank: f.blank });
 
+/** The picture and its marks as data: `img` = the picture (a data URL), drawn at (pad.l, pad.t) of the flattened picture; `items` = the marks,
+ *  in the flattened picture's pixels. */
+export interface MarkupMarks { img: string; items: Item[]; pad: Pad }
+
 /** A white page for a blank start (the editor draws on a picture). */
 /** Inky, Inkling's mark: an ink drop with a face on a mint swoosh (public/inkling-icon.svg is the same drawing). */
 const INKY = <svg width="28" height="28" viewBox="0 0 64 64" role="img" aria-label="Inkling"><rect width="64" height="64" rx="15" fill="#1a2340" /><path d="M32 12c7 10 13 17 13 25a13 13 0 01-26 0c0-8 6-15 13-25z" fill="#fff4e0" /><circle cx="27" cy="38" r="2.4" fill="#1a2340" /><circle cx="37" cy="38" r="2.4" fill="#1a2340" /><path d="M28 44q4 3 8 0" stroke="#1a2340" strokeWidth="2" fill="none" strokeLinecap="round" /><path d="M14 54q9-5 18 0t18 0" stroke="#3ee6b0" strokeWidth="3.5" fill="none" strokeLinecap="round" /><path d="M50 12l1.4 3 3 1.4-3 1.4-1.4 3-1.4-3-3-1.4 3-1.4z" fill="#ff6fb5" /></svg>;
@@ -59,8 +63,9 @@ export interface MarkupAppProps {
   initialPicture?: () => Promise<Blob | null>;
   /** Status message shown when initialPicture's picture opened. */
   initialPictureNote?: string;
-  /** Host buttons next to Copy / Save: getPng = the flattened picture (with the border when on), say = the status message. */
-  extraActions?: (getPng: () => Promise<Blob>, say: (msg: string) => void) => ReactNode;
+  /** Host buttons next to Copy / Save: getPng = the flattened picture (with the border when on), say = the status message,
+   *  getMarks = the picture and its marks as data, for a host that needs more than the flat PNG. */
+  extraActions?: (getPng: () => Promise<Blob>, say: (msg: string) => void, getMarks: () => MarkupMarks) => ReactNode;
   /** Copy text (OCR): the host reads the words in the picture (with its marks); `say` = the status message for a slow first run. No prop, no button. */
   readText?: (picture: HTMLCanvasElement, say: (msg: string) => void) => Promise<string>;
   /** A frameless desktop window's own controls (minimise / maximise / close), at the header's far right. */
@@ -189,7 +194,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
       </span>
       <span className="mka-msg" role="status" {...dragRegion}>{msg}</span>
       <span className="mka-acts">
-        {extraActions?.(getPng, setMsg)}
+        {extraActions?.(getPng, setMsg, () => ({ img: doc.img, items: itemsAtPad(doc.now, doc.pad), pad: doc.pad }))}
         {readText && <Btn size="sm" icon="text" data-testid="mka-copytext" disabled={reading} title="Copy the words in the picture as text" onClick={copyText}>Copy text</Btn>}
         <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
         <Btn size="sm" variant="primary" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>

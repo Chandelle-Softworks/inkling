@@ -2,7 +2,7 @@
 // clipboard read on launch never throws when there's no permission / no picture.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MarkupApp } from "./MarkupApp";
+import { MarkupApp, type MarkupMarks } from "./MarkupApp";
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -115,6 +115,15 @@ describe("MarkupApp", () => {
     expect(png!.type).toBe("image/png");
     expect(await screen.findByText("hi from host")).toBeTruthy();
     vi.unstubAllGlobals();
+  });
+
+  it("extraActions: getMarks hands the host the picture, its pad and its marks as data", async () => {
+    let marks: MarkupMarks | null = null;
+    render(<MarkupApp extraActions={(_getPng, _say, getMarks) => <button data-testid="x-marks" onClick={() => { marks = getMarks(); }}>Marks</button>} />);
+    await act(async () => { screen.getByTestId("x-marks").click(); });
+    expect(marks!.img.startsWith("data:image/")).toBe(true);
+    expect(marks!.items).toEqual([]);
+    expect(marks!.pad).toEqual({ t: 0, r: 0, b: 0, l: 0 });
   });
 });
 
