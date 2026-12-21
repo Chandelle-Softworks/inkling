@@ -83,6 +83,24 @@ jobs:
           Pack "sideload" "ChandelleSoftworks.Inkling" "CN=Chandelle Softworks" "Inkling" "dist/Inkling.msixbundle"
           & $signtool sign /fd SHA256 /f $env:INKLING_PFX /p $env:INKLING_PFX_PW /tr http://timestamp.digicert.com /td SHA256 dist/Inkling.msixbundle
           if ($LASTEXITCODE) { throw "signtool failed" }
+          # Inkling.appinstaller: installing through it makes Windows check for a newer release on each launch (and in the background)
+          # and update the app by itself. It always lives at releases/latest/download/, and points at this release's bundle.
+          # Updates only install if every release is signed by the same certificate (the WINDOWS_PFX_BASE64 secret, not a throwaway one).
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases"
+          $tag = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME } else { "v" + (Get-Content package.json -Raw | ConvertFrom-Json).version }
+          @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2018" Version="$ver" Uri="$base/latest/download/Inkling.appinstaller">
+            <MainBundle Name="ChandelleSoftworks.Inkling" Publisher="CN=Chandelle Softworks" Version="$ver" Uri="$base/download/$tag/Inkling.msixbundle" />
+            <UpdateSettings>
+              <OnLaunch HoursBetweenUpdateChecks="0" ShowPrompt="false" UpdateBlocksActivation="false" />
+              <AutomaticBackgroundTask />
+              <ForceUpdateFromAnyVersion>true</ForceUpdateFromAnyVersion>
+            </UpdateSettings>
+          </AppInstaller>
+          "@ | Set-Content dist/Inkling.appinstaller -Encoding utf8
+          [xml](Get-Content dist/Inkling.appinstaller -Raw) | Out-Null
+          Get-Content dist/Inkling.appinstaller
           Pack "store" "ChandelleSoftworks.InklingPictureMarkup" "CN=F2EC5F72-C3AF-4EB9-B470-65A19D9625F7" "Inkling: Picture Markup" "store/Inkling-Store.msixbundle"
       - uses: actions/upload-artifact@v4
         with: { name: inkling-store, path: apps/desktop/store/Inkling-Store.msixbundle, if-no-files-found: error }
@@ -98,14 +116,14 @@ jobs:
           "@ | Set-Content apps/desktop/dist/INSTALL.txt
           Copy-Item "apps/desktop/msix/Install Inkling.cmd" apps/desktop/dist/
       - uses: actions/upload-artifact@v4
-        with: { name: inkling-windows, path: "apps/desktop/dist/Inkling.msixbundle\napps/desktop/dist/Inkling.cer\napps/desktop/dist/INSTALL.txt\napps/desktop/dist/Install Inkling.cmd", if-no-files-found: error }
+        with: { name: inkling-windows, path: "apps/desktop/dist/Inkling.msixbundle\napps/desktop/dist/Inkling.appinstaller\napps/desktop/dist/Inkling.cer\napps/desktop/dist/INSTALL.txt\napps/desktop/dist/Install Inkling.cmd", if-no-files-found: error }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Inkling $GITHUB_REF_NAME" --notes "Windows and Android builds attached."
-          gh release upload "$GITHUB_REF_NAME" apps/desktop/dist/Inkling.msixbundle apps/desktop/dist/Inkling.cer apps/desktop/dist/INSTALL.txt "apps/desktop/dist/Install Inkling.cmd" --clobber
+          gh release upload "$GITHUB_REF_NAME" apps/desktop/dist/Inkling.msixbundle apps/desktop/dist/Inkling.appinstaller apps/desktop/dist/Inkling.cer apps/desktop/dist/INSTALL.txt "apps/desktop/dist/Install Inkling.cmd" --clobber
       # Microsoft Store (last, so a Store hiccup never blocks the uploads above): on a version tag, submit the Store bundle to "Inkling: Picture Markup" (9NG9W03TG538) with the msstore CLI.
       # Skips until the Partner Center secrets exist: AZURE_AD_TENANT_ID, AZURE_AD_CLIENT_ID, AZURE_AD_CLIENT_SECRET, SELLER_ID
       # (an Entra ID app added under Partner Center > Account settings > User management > Microsoft Entra applications, role Manager).
@@ -224,11 +242,12 @@ jobs:
           VER="${GITHUB_REF_NAME#v}"
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets,url,publishedAt > rel.json
           DAY=$(jq -r '.publishedAt[0:10]' rel.json)
-          jq --arg v "$VER" --arg d "$DAY" '{installers: ([.assets[] | select(.name | test("\\.(apk|msixbundle|cmd|cer)$"))
+          jq --arg v "$VER" --arg d "$DAY" '{installers: ([.assets[] | select(.name | test("\\.(apk|msixbundle|appinstaller|cmd|cer)$"))
               | {url, version: $v, released_at: $d, size_bytes: .size,
                  platform: (if (.name | endswith(".apk")) then "android" else "windows" end),
                  label: ({"Inkling.apk": "Inkling for Android (APK)", "Inkling.msixbundle": "Inkling for Windows (msixbundle, run Install Inkling.cmd first time)",
                           "Install.Inkling.cmd": "Install Inkling.cmd (put it next to Inkling.cer and the msixbundle)",
+                          "Inkling.appinstaller": "Inkling.appinstaller (Install Inkling.cmd uses it so the app updates itself)",
                           "Inkling.cer": "Inkling.cer (certificate Install Inkling.cmd needs, first install only)"}[.name] // .name)}]
               + [{url: "https://chandelle-softworks.github.io/inkling/", label: "Inkling web app (always the latest)", platform: "web"}])}' rel.json > installers.json
           jq --arg p "$PROJECT" --arg v "$VER" --arg t "$GITHUB_REF_NAME" '{project_id: $p, version: $v, tag: $t, released_at: .publishedAt, url, notes: "Windows and Android builds attached."}' rel.json > release.json

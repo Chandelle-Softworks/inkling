@@ -13,6 +13,14 @@ the tray menu, each picture copied to the clipboard) gets a "Mark it up with Ink
 Run `scripts/make-windows-cert.ps1` once (admin PowerShell) so every build is signed with the same certificate; until then each build makes a throwaway one,
 which has to be trusted again.
 
+**Automatic updates:** each release also carries `Inkling.appinstaller` (at `releases/latest/download/Inkling.appinstaller`). `Install Inkling.cmd` installs through it,
+so Windows checks for a newer release every time Inkling starts (and in the background) and updates it by itself. This needs the same certificate on every
+release (the `WINDOWS_PFX_BASE64` / `WINDOWS_PFX_PASSWORD` secrets), or Windows refuses the update. An install made straight from the `.msixbundle` doesn't
+auto-update: run `Install Inkling.cmd` once more to switch it over. Store installs update through the Store.
+
+**Android updates:** the app asks GitHub for the latest release when it starts (`src/update.tsx`) and, if it's newer, shows "Inkling X is out" with an
+Update button that downloads the new APK; Android installs it over the old one (same signing key required: set the keystore secrets below).
+
 ## Microsoft Store (`inkling-store` artifact)
 `Inkling-Store.msixbundle`, unsigned, with the identity Partner Center reserved for **Inkling: Picture Markup** (Store ID 9NG9W03TG538):
 Name `ChandelleSoftworks.InklingPictureMarkup`, Publisher `CN=F2EC5F72-C3AF-4EB9-B470-65A19D9625F7`, PublisherDisplayName `Chandelle Softworks`.
