@@ -86,7 +86,27 @@ jobs:
           Pack "store" "ChandelleSoftworks.InklingPictureMarkup" "CN=F2EC5F72-C3AF-4EB9-B470-65A19D9625F7" "Inkling: Picture Markup" "store/Inkling-Store.msixbundle"
       - uses: actions/upload-artifact@v4
         with: { name: inkling-store, path: apps/desktop/store/Inkling-Store.msixbundle, if-no-files-found: error }
-      # Microsoft Store: on a version tag, submit the Store bundle to "Inkling: Picture Markup" (9NG9W03TG538) with the msstore CLI.
+      - name: Install instructions
+        shell: pwsh
+        run: |
+          @"
+          Inkling for Windows
+          Unzip everything into one folder, then double-click "Install Inkling.cmd" and click Yes when Windows asks for permission.
+          (It trusts Inkling.cer, then installs Inkling.msixbundle. Works on regular and Snapdragon PCs.)
+          By hand instead: in an admin PowerShell, Import-Certificate -FilePath .\Inkling.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+          then double-click Inkling.msixbundle and press Install.
+          "@ | Set-Content apps/desktop/dist/INSTALL.txt
+          Copy-Item "apps/desktop/msix/Install Inkling.cmd" apps/desktop/dist/
+      - uses: actions/upload-artifact@v4
+        with: { name: inkling-windows, path: "apps/desktop/dist/Inkling.msixbundle\napps/desktop/dist/Inkling.cer\napps/desktop/dist/INSTALL.txt\napps/desktop/dist/Install Inkling.cmd", if-no-files-found: error }
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Inkling $GITHUB_REF_NAME" --notes "Windows and Android builds attached."
+          gh release upload "$GITHUB_REF_NAME" apps/desktop/dist/Inkling.msixbundle apps/desktop/dist/Inkling.cer apps/desktop/dist/INSTALL.txt "apps/desktop/dist/Install Inkling.cmd" --clobber
+      # Microsoft Store (last, so a Store hiccup never blocks the uploads above): on a version tag, submit the Store bundle to "Inkling: Picture Markup" (9NG9W03TG538) with the msstore CLI.
       # Skips until the Partner Center secrets exist: AZURE_AD_TENANT_ID, AZURE_AD_CLIENT_ID, AZURE_AD_CLIENT_SECRET, SELLER_ID
       # (an Entra ID app added under Partner Center > Account settings > User management > Microsoft Entra applications, role Manager).
       # The bundle goes up as an .msixupload (a zip holding the .msixbundle); the listing text and screenshots stay as set in Partner Center.
@@ -114,28 +134,8 @@ jobs:
           Move-Item Inkling-Store.zip Inkling-Store.msixupload -Force
           msstore reconfigure --tenantId $env:T --sellerId $env:SID --clientId $env:C --clientSecret $env:S
           if ($LASTEXITCODE) { throw "msstore reconfigure failed" }
-          msstore publish . -i Inkling-Store.msixupload -id 9NG9W03TG538 --replacePackages
+          msstore publish Inkling-Store.msixupload -id 9NG9W03TG538 --replacePackages
           if ($LASTEXITCODE) { throw "msstore publish failed" }
-      - name: Install instructions
-        shell: pwsh
-        run: |
-          @"
-          Inkling for Windows
-          Unzip everything into one folder, then double-click "Install Inkling.cmd" and click Yes when Windows asks for permission.
-          (It trusts Inkling.cer, then installs Inkling.msixbundle. Works on regular and Snapdragon PCs.)
-          By hand instead: in an admin PowerShell, Import-Certificate -FilePath .\Inkling.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-          then double-click Inkling.msixbundle and press Install.
-          "@ | Set-Content apps/desktop/dist/INSTALL.txt
-          Copy-Item "apps/desktop/msix/Install Inkling.cmd" apps/desktop/dist/
-      - uses: actions/upload-artifact@v4
-        with: { name: inkling-windows, path: "apps/desktop/dist/Inkling.msixbundle\napps/desktop/dist/Inkling.cer\napps/desktop/dist/INSTALL.txt\napps/desktop/dist/Install Inkling.cmd", if-no-files-found: error }
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Inkling $GITHUB_REF_NAME" --notes "Windows and Android builds attached."
-          gh release upload "$GITHUB_REF_NAME" apps/desktop/dist/Inkling.msixbundle apps/desktop/dist/Inkling.cer apps/desktop/dist/INSTALL.txt "apps/desktop/dist/Install Inkling.cmd" --clobber
 
   android:
     runs-on: ubuntu-latest
