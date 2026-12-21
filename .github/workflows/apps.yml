@@ -240,7 +240,9 @@ jobs:
           if [ -z "$CID" ] || [ -z "$CSEC" ]; then echo "::notice::No PLANNER_CLIENT_ID/SECRET: skipping Volet Ballet registration (the daily sync still picks up release files)"; exit 0; fi
           set -euo pipefail
           VER="${GITHUB_REF_NAME#v}"
-          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets,url,publishedAt > rel.json
+          # REST, so each asset's url is its browser download link (not the API endpoint)
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" \
+            --jq '{assets: [.assets[] | {name, url: .browser_download_url, size}], url: .html_url, publishedAt: .published_at}' > rel.json
           DAY=$(jq -r '.publishedAt[0:10]' rel.json)
           jq --arg v "$VER" --arg d "$DAY" '{installers: ([.assets[] | select(.name | test("\\.(apk|msixbundle|appinstaller|cmd|cer)$"))
               | {url, version: $v, released_at: $d, size_bytes: .size,
