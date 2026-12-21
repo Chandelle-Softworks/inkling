@@ -1,6 +1,6 @@
 [package]
 name = "inkling"
-version = "1.1.0"
+version = "1.2.0"
 description = "Inkling: mark up any picture"
 authors = ["Chandelle Softworks"]
 edition = "2021"

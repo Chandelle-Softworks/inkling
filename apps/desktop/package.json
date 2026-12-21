@@ -1,7 +1,7 @@
 {
   "name": "inkling-desktop",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Inkling for Windows: the offline Inkling page in its own window (Tauri, the system WebView2), packed as an MSIX by .github/workflows/apps.yml.",
   "author": "Chandelle Softworks",
   "scripts": {
