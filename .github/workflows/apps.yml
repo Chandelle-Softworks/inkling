@@ -134,6 +134,15 @@ jobs:
           S: "${{ secrets.AZURE_AD_CLIENT_SECRET }}"
           SID: "${{ secrets.SELLER_ID }}"
         run: |
+          # Don't wipe a draft someone is editing in Partner Center: msstore publish would delete it. Skip, loudly.
+          $tok = (Invoke-RestMethod -Method Post "https://login.microsoftonline.com/$env:T/oauth2/token" -Body @{
+            grant_type = "client_credentials"; client_id = $env:C; client_secret = $env:S; resource = "https://manage.devcenter.microsoft.com" }).access_token
+          $app = Invoke-RestMethod "https://manage.devcenter.microsoft.com/v1.0/my/applications/9NG9W03TG538" -Headers @{ Authorization = "Bearer $tok" }
+          if ($app.pendingApplicationSubmission) {
+            "::warning title=Microsoft Store::Store submission skipped: draft open in Partner Center (submission $($app.pendingApplicationSubmission.id)). Finish or delete it, then re-run this job."
+            "## Store submission skipped: draft open in Partner Center" >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
           Compress-Archive -Path Inkling-Store.msixbundle -DestinationPath Inkling-Store.zip -Force
           Move-Item Inkling-Store.zip Inkling-Store.msixupload -Force
           msstore reconfigure --tenantId $env:T --sellerId $env:SID --clientId $env:C --clientSecret $env:S

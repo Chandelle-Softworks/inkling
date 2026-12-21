@@ -23,7 +23,7 @@ The Start menu shows plain "Inkling". Upload it in Partner Center > the product 
 2. Partner Center > Account settings > Legal info / Organization profile: the Seller ID.
 3. `gh secret set AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET` and `SELLER_ID` on Chandelle-Softworks/inkling.
 
-The first submission (listing, age rating, pricing) has to be finished by hand in Partner Center; after that each tag sends the new bundle.
+The first submission (listing, age rating, pricing) has to be finished by hand in Partner Center; after that each tag sends the new bundle. If a draft is open in Partner Center when a tag builds, the submission is skipped (a warning on the run says "Store submission skipped: draft open in Partner Center") so the draft isn't wiped: finish or delete the draft, then re-run the windows job.
 
 ## Android (`inkling-android` artifact)
 `Inkling.apk`: Capacitor with the page bundled in, so it works offline. Install by opening the APK on the phone (allow installs from that app when asked).
