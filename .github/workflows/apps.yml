@@ -156,6 +156,11 @@ jobs:
           npx cap add android
           npx capacitor-assets generate --android --iconBackgroundColor '#1a2340' --iconBackgroundColorDark '#1a2340' --splashBackgroundColor '#1a2340' --splashBackgroundColorDark '#1a2340'
           npx cap sync android
+          # App version from the root package.json: versionName 1.2.0, versionCode 10200 (major*10000 + minor*100 + patch)
+          VER=$(node -p "require('../../package.json').version")
+          CODE=$(node -p "const [a,b,c]='$VER'.split('.').map(Number); a*10000+b*100+c")
+          sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
       - name: Build the APK
         working-directory: apps/android/android
         env: { KS_B64: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}", KS_PW: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}", KS_ALIAS: "${{ secrets.ANDROID_KEY_ALIAS }}" }
