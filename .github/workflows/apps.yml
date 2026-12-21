@@ -199,3 +199,34 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Inkling $GITHUB_REF_NAME" --notes "Windows and Android builds attached."
           gh release upload "$GITHUB_REF_NAME" apps/android/dist/Inkling.apk --clobber
+
+  # Volet Ballet (the planner): on a version tag, once both builds are attached, register the release and its installers
+  # so they show on the Installers page right away (no waiting for the daily sync, no agent needed).
+  # Skips until the repo (or org) has PLANNER_CLIENT_ID + PLANNER_CLIENT_SECRET: the Cloudflare Access service token
+  # "planner agent: GitHub Actions" (Nutcracker: "Planner API service token: GitHub Actions").
+  planner:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register the release and installers on Volet Ballet
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          CID: "${{ secrets.PLANNER_CLIENT_ID }}"
+          CSEC: "${{ secrets.PLANNER_CLIENT_SECRET }}"
+          PLANNER: https://projects-tracker.josiahtgrindrod.workers.dev
+          PROJECT: markup
+        run: |
+          if [ -z "$CID" ] || [ -z "$CSEC" ]; then echo "::notice::No PLANNER_CLIENT_ID/SECRET: skipping Volet Ballet registration (the daily sync still picks up release files)"; exit 0; fi
+          VER="${GITHUB_REF_NAME#v}"; DAY=$(date -u +%F)
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets,url,publishedAt > rel.json
+          jq --arg v "$VER" --arg d "$DAY" '{installers: ([.assets[] | select(.name | test("\\.(apk|msixbundle|cmd)$"))
+              | {url, version: $v, released_at: $d, size_bytes: .size,
+                 platform: (if (.name | endswith(".apk")) then "android" else "windows" end),
+                 label: ({"Inkling.apk": "Inkling for Android (APK)", "Inkling.msixbundle": "Inkling for Windows (msixbundle, run Install Inkling.cmd first time)",
+                          "Install.Inkling.cmd": "Install Inkling.cmd (trusts the cert, installs the app)"}[.name] // .name)}]
+              + [{url: "https://chandelle-softworks.github.io/inkling/", label: "Inkling web app", version: $v, platform: "web", released_at: $d}])}' rel.json > installers.json
+          jq --arg p "$PROJECT" --arg v "$VER" --arg t "$GITHUB_REF_NAME" '{project_id: $p, version: $v, tag: $t, released_at: .publishedAt, url, notes: "Windows and Android builds attached."}' rel.json > release.json
+          H=(-H "CF-Access-Client-Id: $CID" -H "CF-Access-Client-Secret: $CSEC" -H "X-Actor: GitHub Actions" -H "Content-Type: application/json")
+          curl -fsS -X PUT "${H[@]}" --data @installers.json "$PLANNER/api/projects/$PROJECT/installers" | jq -c '[.installers[] | {label, version}]'
+          curl -sS -X POST "${H[@]}" --data @release.json "$PLANNER/api/releases" | jq -c . || echo "::warning::Release row not added (it may already exist)"
