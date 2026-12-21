@@ -18,6 +18,13 @@ which has to be trusted again.
 Name `ChandelleSoftworks.InklingPictureMarkup`, Publisher `CN=F2EC5F72-C3AF-4EB9-B470-65A19D9625F7`, PublisherDisplayName `Chandelle Softworks`.
 The Start menu shows plain "Inkling". Upload it in Partner Center > the product > a new submission > Packages; the Store signs it.
 
+**Automatic submission:** on a version tag, apps.yml submits it with the msstore CLI (`msstore publish`, replacing the packages and committing the submission for certification). It skips until these repo secrets exist:
+1. Partner Center > Account settings > User management > Microsoft Entra applications: add (or create) an app, role **Manager**, and make a client secret (key) for it.
+2. Partner Center > Account settings > Legal info / Organization profile: the Seller ID.
+3. `gh secret set AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET` and `SELLER_ID` on Chandelle-Softworks/inkling.
+
+The first submission (listing, age rating, pricing) has to be finished by hand in Partner Center; after that each tag sends the new bundle. If a draft is open in Partner Center when a tag builds, the submission is skipped (a warning on the run says "Store submission skipped: draft open in Partner Center") so the draft isn't wiped: finish or delete the draft, then re-run the windows job.
+
 ## Android (`inkling-android` artifact)
 `Inkling.apk`: Capacitor with the page bundled in, so it works offline. Install by opening the APK on the phone (allow installs from that app when asked).
 Until a keystore is set, builds use the debug key. To sign with your own (keep the .jks safe: Android only updates an app signed with the same key):

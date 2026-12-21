@@ -1,6 +1,6 @@
 {
   "name": "@chandelle-softworks/inkling",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "Inkling (formerly Markup): mark up any image. Comments with arrows, shapes, stickers, pen (stylus pressure), text. A standalone app and a React module for host apps.",
   "scripts": {

@@ -106,6 +106,49 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Inkling $GITHUB_REF_NAME" --notes "Windows and Android builds attached."
           gh release upload "$GITHUB_REF_NAME" apps/desktop/dist/Inkling.msixbundle apps/desktop/dist/Inkling.cer apps/desktop/dist/INSTALL.txt "apps/desktop/dist/Install Inkling.cmd" --clobber
+      # Microsoft Store (last, so a Store hiccup never blocks the uploads above): on a version tag, submit the Store bundle to "Inkling: Picture Markup" (9NG9W03TG538) with the msstore CLI.
+      # Skips until the Partner Center secrets exist: AZURE_AD_TENANT_ID, AZURE_AD_CLIENT_ID, AZURE_AD_CLIENT_SECRET, SELLER_ID
+      # (an Entra ID app added under Partner Center > Account settings > User management > Microsoft Entra applications, role Manager).
+      # The bundle goes up as an .msixupload (a zip holding the .msixbundle); the listing text and screenshots stay as set in Partner Center.
+      - name: Check for Store secrets
+        id: store
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env: { T: "${{ secrets.AZURE_AD_TENANT_ID }}", C: "${{ secrets.AZURE_AD_CLIENT_ID }}", S: "${{ secrets.AZURE_AD_CLIENT_SECRET }}", SID: "${{ secrets.SELLER_ID }}" }
+        run: |
+          if [ -z "$T" ] || [ -z "$C" ] || [ -z "$S" ] || [ -z "$SID" ]; then echo "Store secrets not set: skipping the Microsoft Store submission"; exit 0; fi
+          WANT="v$(node -p "require('./apps/desktop/package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "$WANT" ] || [ "$WANT" != "v$(node -p "require('./package.json').version")" ]; then
+            echo "::warning::Tag ${GITHUB_REF_NAME} doesn't match the app version ($WANT): not submitting to the Store"; exit 0; fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Set up the Microsoft Store CLI
+        if: startsWith(github.ref, 'refs/tags/v') && steps.store.outputs.ready == 'true'
+        uses: microsoft/microsoft-store-apppublisher@v1.1
+      - name: Submit to the Microsoft Store
+        if: startsWith(github.ref, 'refs/tags/v') && steps.store.outputs.ready == 'true'
+        working-directory: apps/desktop/store
+        shell: pwsh
+        env:
+          T: "${{ secrets.AZURE_AD_TENANT_ID }}"
+          C: "${{ secrets.AZURE_AD_CLIENT_ID }}"
+          S: "${{ secrets.AZURE_AD_CLIENT_SECRET }}"
+          SID: "${{ secrets.SELLER_ID }}"
+        run: |
+          # Don't wipe a draft someone is editing in Partner Center: msstore publish would delete it. Skip, loudly.
+          $tok = (Invoke-RestMethod -Method Post "https://login.microsoftonline.com/$env:T/oauth2/token" -Body @{
+            grant_type = "client_credentials"; client_id = $env:C; client_secret = $env:S; resource = "https://manage.devcenter.microsoft.com" }).access_token
+          $app = Invoke-RestMethod "https://manage.devcenter.microsoft.com/v1.0/my/applications/9NG9W03TG538" -Headers @{ Authorization = "Bearer $tok" }
+          if ($app.pendingApplicationSubmission) {
+            "::warning title=Microsoft Store::Store submission skipped: draft open in Partner Center (submission $($app.pendingApplicationSubmission.id)). Finish or delete it, then re-run this job."
+            "## Store submission skipped: draft open in Partner Center" >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          Compress-Archive -Path Inkling-Store.msixbundle -DestinationPath Inkling-Store.zip -Force
+          Move-Item Inkling-Store.zip Inkling-Store.msixupload -Force
+          msstore reconfigure --tenantId $env:T --sellerId $env:SID --clientId $env:C --clientSecret $env:S
+          if ($LASTEXITCODE) { throw "msstore reconfigure failed" }
+          msstore publish Inkling-Store.msixupload -id 9NG9W03TG538 --replacePackages
+          if ($LASTEXITCODE) { throw "msstore publish failed" }
 
   android:
     runs-on: ubuntu-latest
@@ -126,6 +169,11 @@ jobs:
           npx cap add android
           npx capacitor-assets generate --android --iconBackgroundColor '#1a2340' --iconBackgroundColorDark '#1a2340' --splashBackgroundColor '#1a2340' --splashBackgroundColorDark '#1a2340'
           npx cap sync android
+          # App version from the root package.json: versionName 1.2.0, versionCode 10200 (major*10000 + minor*100 + patch)
+          VER=$(node -p "require('../../package.json').version")
+          CODE=$(node -p "const [a,b,c]='$VER'.split('.').map(Number); a*10000+b*100+c")
+          sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
       - name: Build the APK
         working-directory: apps/android/android
         env: { KS_B64: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}", KS_PW: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}", KS_ALIAS: "${{ secrets.ANDROID_KEY_ALIAS }}" }
