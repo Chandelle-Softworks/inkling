@@ -112,11 +112,15 @@ jobs:
       # The bundle goes up as an .msixupload (a zip holding the .msixbundle); the listing text and screenshots stay as set in Partner Center.
       - name: Check for Store secrets
         id: store
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env: { T: "${{ secrets.AZURE_AD_TENANT_ID }}", C: "${{ secrets.AZURE_AD_CLIENT_ID }}", S: "${{ secrets.AZURE_AD_CLIENT_SECRET }}", SID: "${{ secrets.SELLER_ID }}" }
         run: |
-          if [ -n "$T" ] && [ -n "$C" ] && [ -n "$S" ] && [ -n "$SID" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
-          else echo "Store secrets not set: skipping the Microsoft Store submission"; fi
+          if [ -z "$T" ] || [ -z "$C" ] || [ -z "$S" ] || [ -z "$SID" ]; then echo "Store secrets not set: skipping the Microsoft Store submission"; exit 0; fi
+          WANT="v$(node -p "require('./apps/desktop/package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "$WANT" ] || [ "$WANT" != "v$(node -p "require('./package.json').version")" ]; then
+            echo "::warning::Tag ${GITHUB_REF_NAME} doesn't match the app version ($WANT): not submitting to the Store"; exit 0; fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Set up the Microsoft Store CLI
         if: startsWith(github.ref, 'refs/tags/v') && steps.store.outputs.ready == 'true'
         uses: microsoft/microsoft-store-apppublisher@v1.1
