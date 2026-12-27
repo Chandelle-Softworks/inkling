@@ -5,9 +5,9 @@
 existing `initialPicture` prop via `src/main.tsx`, like the hub/desktop hand-offs.
 
 **Branch/PR:** `feat/share-target`, PR #49 (https://github.com/Chandelle-Softworks/inkling/pull/49). State:
-implemented and tests pass locally. The PR's `apps` jobs (windows + android) never started — GitHub reports
-"your account is locked due to a billing issue" (run 52061123002) — so the native compiles are still unverified
-by CI. Not merged (house rule: merge once checks pass), not released.
+implemented; tests, native builds and a Windows share-sheet E2E all pass locally (Josiah, Dec 27: test
+locally instead of waiting on CI). The PR's `apps` jobs never started — GitHub reports "your account is
+locked due to a billing issue" (run 52061123002). Not merged, not released.
 
 ## What changed
 
@@ -41,25 +41,32 @@ by CI. Not merged (house rule: merge once checks pass), not released.
   `npm run build` and `npm run build:offline` pass; `dist/manifest.webmanifest` carries `share_target` and
   `dist/sw.js` the POST handler. `npm run build:lib` builds, but its last step uses `cp`, which fails on
   Windows (pre-existing; the repo's scripts assume the Mac).
-- Android wiring proven locally without an SDK: `cap add android` + `cap sync` + `node apply-share-target.mjs
-  android` on the real Capacitor 6 template — filter lands inside `.MainActivity` (singleTask), Java sources
-  copied, no duplicate-class twin. Capacitor plugin APIs checked against the installed
-  `@capacitor/android` sources (`Plugin.handleOnNewIntent`, `Bridge.onNewIntent` forwarding).
-- Windows Rust signatures checked against the windows 0.62 API docs (`AppInstance`, `ShareOperation`,
-  `DataPackageView`).
+- Windows, locally (Dec 27, at Josiah's word to test locally instead of waiting on CI): a Rust toolchain was
+  already on this PC (`D:\caches\cargo`). `cargo check` failed once — Tauri's setup closure needed `move`
+  (fixed in 359f46f) — then passed, and `cargo build --release --target x86_64-pc-windows-msvc` produced
+  Inkling.exe. The MSIX was packed with makeappx (the shareTarget manifest validates), signed with a
+  throwaway cert and registered via developer mode (`Add-AppxPackage -Register`, no admin needed). E2E:
+  Photos > Share listed "Inkling"; picking it opened a second Inkling window, and the share-drop file was
+  consumed — the warm share path works end to end. Test package and cert removed afterwards.
+- Android, locally: SDK installed to `D:\Android\Sdk`. `cap add android` + `cap sync` +
+  `node apply-share-target.mjs android`, then `gradle assembleDebug` — BUILD SUCCESSFUL (the Java plugin
+  compiles). `aapt dump xmltree` on the APK shows SEND + SEND_MULTIPLE `image/*` with the "Mark up with
+  Inkling" label on MainActivity, and `InklingSharePlugin` is in classes4.dex. (Gradle's own downloads kept
+  timing out on this connection; the distribution came down with curl and Gradle ran from `D:\Android`.)
 
 ## Not tested
 
-- No Rust toolchain and no Android SDK on this PC: the Tauri compile, MSIX pack and APK build are verified
-  only by the `apps.yml` jobs on the PR. Runtime share behaviour on real devices (share sheet appearance,
-  bitmap shares, warm shares) still wants a device pass after a release.
+- Android runtime: no device or emulator here, so a real Gallery > Share > Inkling tap is still unproven;
+  the manifest, compile and Capacitor plugin contracts are all verified. Same for the installed web PWA's
+  share-sheet appearance (unit + service-worker tests cover the logic).
+- The Windows arm64 leg and the signed release path ride on CI (`apps.yml`), still billing-locked; the x64
+  leg is proven locally as above. Bitmap (non-file) shares on Windows use the same activation code but were
+  only exercised via a file share from Photos.
 - CLAUDE.md says to run tests on the Mac mini (`ssh mac`); that host name does not resolve from this PC, so
   tests ran locally on Windows instead.
 
 ## Next
 
-Once the GitHub billing lock clears, re-run PR #49's checks; merge when `apps` (windows + android) and pages
-are green, then a version tag release ships it. Device-verify: Android Gallery > Share > Inkling; Windows
-Photos > Share > Inkling; installed web app in an Android share sheet. (Alternative local proof: install
-rustup + the MSVC target on a dev PC and `cargo check` in `apps/desktop/src-tauri`, and build the APK with
-an Android SDK — neither exists on the PC that wrote this.)
+Merge PR #49 (local checks stand in for the billing-locked CI, per Josiah, Dec 27), then a version tag
+release ships it. After a release, device-verify Android Gallery > Share > Inkling and the installed web
+app in an Android share sheet.
