@@ -201,7 +201,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![ocr])
-        .setup(|app| {
+        .setup(move |app| {
             let argv: Vec<String> = std::env::args().collect();
             watch::start(app.handle(), open)?;
             let drop = take_share_drop();   // consume this launch's drop either way, so no later launch reopens it
