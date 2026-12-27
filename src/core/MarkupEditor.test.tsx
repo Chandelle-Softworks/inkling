@@ -244,6 +244,75 @@ describe("text box size", () => {
   });
 });
 
+describe("text box resize", () => {
+  let seen: Item[] = [];
+  function Host({ initial }: { initial: Item[] }) {
+    const [items, set] = useState<Item[]>(initial);
+    const [pad, setPad] = useState(NOPAD);
+    seen = items;
+    return <MarkupEditor img="data:image/png;base64,x" items={items} setItems={f => set(f)} onUndo={() => {}} onRedo={() => {}} pad={pad} setPad={setPad} active hint={false} />;
+  }
+  const mount = async (initial: Item[] = [{ t: "text", x: 100, y: 100, w: 200, h: 20, color: "#e5262b", text: "Hello", tip: [50, 50] }]) => {
+    if (!("PointerEvent" in window)) (window as unknown as { PointerEvent: unknown }).PointerEvent = class extends MouseEvent {};
+    const g = {
+      font: "", clearRect: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
+      beginPath: vi.fn(), roundRect: vi.fn(), rect: vi.fn(), fill: vi.fn(), stroke: vi.fn(), strokeRect: vi.fn(),
+      setLineDash: vi.fn(), fillText: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), arc: vi.fn(),
+      measureText(this: { font: string }, s: string) { const m = /(\d+(?:\.\d+)?)px/.exec(this.font); const sz = m ? parseFloat(m[1]) : 20; return { width: s.length * sz * 0.6 }; },
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(g);
+    render(<Host initial={initial} />); await act(async () => {});
+    vi.spyOn(canvas(), "getBoundingClientRect").mockImplementation(() => ({ left: 0, top: 0, width: canvas().width, height: canvas().height, right: canvas().width, bottom: canvas().height, x: 0, y: 0, toJSON: () => ({}) }));
+    return g;
+  };
+  it("dragging the resize handle scales both text size and wrap width proportionally while keeping the arrow tip pinned", async () => {
+    const g = await mount();
+    // "Hello" at h=20 -> width = 5 * 12 = 60, height = 25 -> bottom-right handle at (160, 125)
+    fireEvent.click(screen.getByRole("button", { name: "Select, move, resize" }));
+    fireEvent.pointerDown(canvas(), { clientX: 120, clientY: 110, pointerId: 1 }); fireEvent.pointerUp(canvas(), { pointerId: 1 });
+    // Drag bottom-right corner from (160, 125) to (220, 150) => 2x width (120) and 2x height (50)
+    fireEvent.pointerDown(canvas(), { clientX: 160, clientY: 125, pointerId: 2 });
+    fireEvent.pointerMove(canvas().parentElement!, { clientX: 220, clientY: 150, pointerId: 2 });
+    fireEvent.pointerUp(canvas().parentElement!, { pointerId: 2 });
+    expect(seen[0].h).toBeCloseTo(40, 1);
+    expect(seen[0].w).toBeCloseTo(400, 1);
+    expect(seen[0].tip).toEqual([50, 50]);
+    expect(box(seen[0], g)).toEqual({ x: 100, y: 100, w: 120, h: 50 });
+  });
+  it("clamps text size at the minimum when dragged very small", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Select, move, resize" }));
+    fireEvent.pointerDown(canvas(), { clientX: 120, clientY: 110, pointerId: 1 }); fireEvent.pointerUp(canvas(), { pointerId: 1 });
+    fireEvent.pointerDown(canvas(), { clientX: 160, clientY: 125, pointerId: 2 });
+    fireEvent.pointerMove(canvas().parentElement!, { clientX: 102, clientY: 102, pointerId: 2 });
+    fireEvent.pointerUp(canvas().parentElement!, { pointerId: 2 });
+    expect(seen[0].h).toBe(8);
+    expect(seen[0].w).toBeGreaterThanOrEqual(24);
+  });
+  it("lets you resize a newly placed text box right away while still on the Text tool, and preserves its font size on re-edit", async () => {
+    const g = await mount([]);
+    fireEvent.click(screen.getByRole("button", { name: "Text label" }));
+    fireEvent.pointerDown(canvas(), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.change(screen.getByTestId("srv-textbox"), { target: { value: "Big" } });
+    fireEvent.keyDown(screen.getByTestId("srv-textbox"), { key: "Enter", ctrlKey: true });
+    expect(seen).toHaveLength(1);
+    const h0 = seen[0].h, b0 = box(seen[0], g);
+    // Drag the visible resize handle immediately without switching to Select
+    fireEvent.pointerDown(canvas(), { clientX: b0.x + b0.w, clientY: b0.y + b0.h, pointerId: 2 });
+    fireEvent.pointerMove(canvas().parentElement!, { clientX: b0.x + b0.w * 2, clientY: b0.y + b0.h * 2, pointerId: 2 });
+    fireEvent.pointerUp(canvas().parentElement!, { pointerId: 2 });
+    expect(seen[0].h).toBeCloseTo(h0 * 2, 1);
+    // Double-click to re-edit: textarea shows scaled font size and commit keeps it
+    fireEvent.doubleClick(canvas(), { clientX: b0.x + 10, clientY: b0.y + 10 });
+    const ta = screen.getByTestId("srv-textbox");
+    expect(ta.style.fontSize).toBe(`${Math.round(h0 * 2)}px`);
+    fireEvent.change(ta, { target: { value: "Bigger" } });
+    fireEvent.keyDown(ta, { key: "Enter", ctrlKey: true });
+    expect(seen[0].text).toBe("Bigger");
+    expect(seen[0].h).toBeCloseTo(h0 * 2, 1);
+  });
+});
+
 // Hannah via Josiah 2026-12-19: crop to a selection. The editor only measures the rectangle; the host crops (MarkupApp, one undo step).
 describe("Crop tool", () => {
   const mount = async (onCrop?: (r: { x: number; y: number; w: number; h: number }) => void) => {

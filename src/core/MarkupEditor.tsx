@@ -287,8 +287,8 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   const [shape, setShape] = useState<ShapeKind>("star");
   const [zoom, setZoom] = useState(0);   // 0 = fit
   const [sel, setSel] = useState(-1);
-  const [tx, setTx] = useState<{ x: number; y: number; left: number; top: number; val: string; i: number; w: number; tip?: [number, number]; meta?: Record<string, unknown> } | null>(null);   // the inline text box
-  const drag = useRef<{ mode: "new" | "move" | "size" | "tip" | "rot" | "erase" | "crop"; x: number; y: number; i: number } | null>(null);
+  const [tx, setTx] = useState<{ x: number; y: number; left: number; top: number; val: string; i: number; w: number; fontSize?: number; tip?: [number, number]; meta?: Record<string, unknown> } | null>(null);   // the inline text box
+  const drag = useRef<{ mode: "new" | "move" | "size" | "tip" | "rot" | "erase" | "crop"; x: number; y: number; i: number; textSize?: { w: number; h: number; bw: number; bh: number; ox: number; oy: number } } | null>(null);
   const [crop, setCrop] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);   // the Crop tool's rectangle while dragging
   const [fitTick, setFitTick] = useState(0);   // bumped on pointer up: a finished drag re-crops
   const padRef = useRef(pad);
@@ -455,8 +455,9 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
   /** Open the inline text box right under the pointer (i = the label being re-edited, -1 = a new one). */
   const openText = (e: { clientX: number; clientY: number }, x: number, y: number, i = -1, tip?: [number, number]) => {
     const st = stage.current!, s = st.getBoundingClientRect(), it = i >= 0 ? items[i] : null;
-    const c = cv.current!, r = c.getBoundingClientRect(), k = r.width / c.width;
-    setTx({ x: it ? it.x : x, y: it ? it.y : y, left: (it ? r.left + it.x * k : e.clientX) - s.left + st.scrollLeft, top: (it ? r.top + it.y * k : e.clientY) - s.top + st.scrollTop, val: it?.text || "", i, w: it ? Math.max(120, textW(it) * k) : tip ? 240 : 320, tip });
+    const c = cv.current!, r = c.getBoundingClientRect(), k = c.width && r.width ? r.width / c.width : 1;
+    const fontSize = Math.max(12, Math.round((it ? it.h : th) * k));
+    setTx({ x: it ? it.x : x, y: it ? it.y : y, left: (it ? r.left + it.x * k : e.clientX) - s.left + st.scrollLeft, top: (it ? r.top + it.y * k : e.clientY) - s.top + st.scrollTop, val: it?.text || "", i, w: it ? Math.max(120, textW(it) * k) : tip ? 240 : 320, fontSize, tip });
   };
   /** Client point of a canvas px (a live layer's menus open the text box at an anchor). */
   const clientAt = ([x, y]: [number, number]) => { const c = cv.current!, r = c.getBoundingClientRect(), k = r.width / (c.width || 1); return { clientX: r.left + x * k, clientY: r.top + y * k }; };
@@ -488,6 +489,12 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     else if (v) { setItems(list => [...list, { t: "text", x: tx.x, y: tx.y, w, h: th, color, background, text: v, ...(tx.tip ? { tip: tx.tip, ...(bubble !== "arrow" ? { bubble } : {}) } : {}), ...(tx.meta ? { meta: tx.meta } : {}) }]); setSel(items.length); }
     setTx(null);
   };
+  const onSizeHandle = (x: number, y: number) => {
+    if (sel < 0 || !items[sel] || items[sel].t === "pen") return false;
+    if (tool !== "select" && !((tool === "text" || tool === "label") && items[sel].t === "text")) return false;
+    const b = box(items[sel], g2()), r = Math.min(lw * 4, Math.max(Math.abs(b.w), Math.abs(b.h)) / 4);   // small marks: a small handle, so dragging the middle still moves it
+    return Math.abs(x - (b.x + b.w)) < r && Math.abs(y - (b.y + b.h)) < r;
+  };
   const down = (e: React.PointerEvent) => {
     if (tool === "interact" || viewOnly) return;
     if (palm(e)) return;
@@ -509,6 +516,13 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     // a selected chevron's round handle turns it
     const rh = tool === "select" && sel >= 0 && items[sel] ? rotHandle(items[sel]) : null;
     if (rh && Math.hypot(x - rh[0], y - rh[1]) < lw * 4) { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { mode: "rot", x, y, i: sel }; setItems(v => v); return; }
+    // the bottom-right resize handle (Select on any item, or Text / Comment on a selected text box)
+    if (onSizeHandle(x, y)) {
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      const it = items[sel], b = box(it, g2());
+      const textSize = it.t === "text" ? { w: textW(it), h: it.h, bw: Math.max(1, b.w), bh: Math.max(1, b.h), ox: b.x + b.w - x, oy: b.y + b.h - y } : undefined;
+      drag.current = { mode: "size", x, y, i: sel, textSize }; setItems(v => v); return;
+    }
     if (tool === "crop") { (e.target as Element).setPointerCapture?.(e.pointerId); setSel(-1); e.preventDefault(); setCrop({ x0: x, y0: y, x1: x, y1: y }); drag.current = { mode: "crop", x, y, i: -1 }; return; }
     if (tool === "erase") {   // click or drag across marks: each one touched goes (one drag = one undo step)
       (e.target as Element).setPointerCapture?.(e.pointerId); setSel(-1);
@@ -524,8 +538,6 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     }
     if (tool === "select") {
       (e.target as Element).setPointerCapture?.(e.pointerId);
-      if (sel >= 0) { const b = box(items[sel], g2()), r = Math.min(lw * 4, Math.max(Math.abs(b.w), Math.abs(b.h)) / 4);   // small marks: a small handle, so dragging the middle still moves it
-        if (Math.abs(x - (b.x + b.w)) < r && Math.abs(y - (b.y + b.h)) < r) { drag.current = { mode: "size", x, y, i: sel }; setItems(v => v); return; } }
       const i = hit(x, y);
       setSel(i); if (i >= 0) { drag.current = { mode: "move", x, y, i }; setItems(v => v); } return;
     }
@@ -545,7 +557,16 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     if (palm(e)) return;
     hover.current = at(e);
     const d = drag.current;
-    if (!d) { const c = cv.current; if (c && tool !== "select" && tool !== "erase" && tool !== "label") { const [hx, hy] = at(e); c.style.cursor = !e.shiftKey && sameKindAt(hx, hy) >= 0 ? "not-allowed" : ""; } return; }
+    if (!d) {
+      const c = cv.current;
+      if (c) {
+        const [hx, hy] = at(e);
+        if (onSizeHandle(hx, hy)) c.style.cursor = "nwse-resize";
+        else if (tool !== "select" && tool !== "erase" && tool !== "label") c.style.cursor = !e.shiftKey && sameKindAt(hx, hy) >= 0 ? "not-allowed" : "";
+        else c.style.cursor = "";
+      }
+      return;
+    }
     const [x, y] = at(e);
     if (d.mode === "crop") { setCrop(r => (r ? { ...r, x1: x, y1: y } : r)); return; }
     if (d.mode === "erase") { const i = eraseHit(x, y); if (i >= 0) setItems(v => v.filter((_, k) => k !== i), true); return; }
@@ -564,7 +585,16 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       if (d.mode === "tip") return { ...it, tip: [x, y] as [number, number] };
       if (d.mode === "rot") { const b = box(it); return { ...it, rot: Math.atan2(y - (b.y + b.h / 2), x - (b.x + b.w / 2)) }; }
       const dx = x - d.x, dy = y - d.y;
-      if (d.mode === "size") return it.t === "img" ? { ...it, w: Math.max(20, it.w + dx), h: Math.max(20, (it.w + dx) * it.h / it.w) } : it.t === "text" ? { ...it, w: Math.max(it.h * 3, box(it, g2()).w + dx) } : it.t === "pen" ? it : { ...it, w: it.w + dx, h: it.h + dy };
+      if (d.mode === "size") {
+        if (it.t === "img") return { ...it, w: Math.max(20, it.w + dx), h: Math.max(20, (it.w + dx) * it.h / it.w) };
+        if (it.t === "text" && d.textSize) {
+          const { w: origW, h: origH, bw, bh, ox, oy } = d.textSize;
+          const sx = Math.max(0.01, (x + ox - it.x) / bw), sy = Math.max(0.01, (y + oy - it.y) / bh);
+          const h = Math.max(8, origH * (Math.hypot(sx, sy) / Math.SQRT2)), k = h / origH;
+          return { ...it, h, w: Math.max(h * 3, origW * k) };
+        }
+        return it.t === "pen" ? it : { ...it, w: it.w + dx, h: it.h + dy };
+      }
       return shift([it], dx, dy)[0];
     }), true);
     if (d.mode !== "new") { const p = at(e); drag.current = { ...d, x: p[0], y: p[1] }; }
@@ -773,7 +803,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
             onPointerDown={e => e.stopPropagation()} onClick={() => grow(sd)}>{{ t: "↑", r: "→", b: "↓", l: "←" }[sd]}</button>; })}
       </div>
       {tx && <textarea ref={taRef} className="srv-tx" data-testid="srv-textbox" autoFocus aria-label="Label text" rows={5} value={tx.val} placeholder="Type a note. Ctrl+Enter or click outside places it, Esc cancels."
-        style={{ left: tx.left, top: tx.top, width: tx.w, color }} onChange={e => setTx({ ...tx, val: e.target.value })}
+        style={{ left: tx.left, top: tx.top, width: tx.w, color, ...(tx.fontSize ? { fontSize: tx.fontSize } : {}) }} onChange={e => setTx({ ...tx, val: e.target.value })}
         onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTx(null); } }} onBlur={commitText} />}
     </div>
     {strip && strip.items.length > 1 && <div ref={film} className="mk-film" role="listbox" aria-label="Pictures" data-testid="mk-film">
