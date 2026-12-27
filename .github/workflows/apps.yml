@@ -192,6 +192,8 @@ jobs:
           CODE=$(node -p "const [a,b,c]='$VER'.split('.').map(Number); a*10000+b*100+c")
           sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle
+          # Share menu target: SEND image intent filter + the native hand-off that opens the shared picture (INK-4)
+          node apply-share-target.mjs android
       - name: Build the APK
         working-directory: apps/android/android
         env: { KS_B64: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}", KS_PW: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}", KS_ALIAS: "${{ secrets.ANDROID_KEY_ALIAS }}" }

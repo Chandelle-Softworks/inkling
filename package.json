@@ -12,6 +12,7 @@
     "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.lib.json && cp src/core/app.css src/base.css dist-lib/"
   },
   "dependencies": {
+    "@capacitor/core": "^6.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
