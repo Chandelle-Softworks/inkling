@@ -40,6 +40,18 @@
             </uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>
+        <!-- Share sheet target (INK-4): "Share > Inkling" hands the picture over as files (StorageItems) or as
+             image data (Bitmap, e.g. a screenshot); src-tauri/src/main.rs (shared_picture) opens it. -->
+        <uap:Extension Category="windows.shareTarget">
+          <uap:ShareTarget Description="Mark up the picture with Inkling">
+            <uap:SupportedFileTypes>
+              <uap:FileType>.png</uap:FileType><uap:FileType>.jpg</uap:FileType><uap:FileType>.jpeg</uap:FileType>
+              <uap:FileType>.gif</uap:FileType><uap:FileType>.webp</uap:FileType><uap:FileType>.bmp</uap:FileType>
+            </uap:SupportedFileTypes>
+            <uap:DataFormat>StorageItems</uap:DataFormat>
+            <uap:DataFormat>Bitmap</uap:DataFormat>
+          </uap:ShareTarget>
+        </uap:Extension>
         <!-- starts quietly in the tray at sign-in to offer each new snip (src-tauri/src/watch.rs); turn off in Task Manager > Startup apps -->
         <uap5:Extension Category="windows.startupTask" Executable="Inkling.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:StartupTask TaskId="InklingStartup" Enabled="true" DisplayName="Inkling" />

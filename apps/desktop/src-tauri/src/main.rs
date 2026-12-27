@@ -35,6 +35,89 @@ fn desktop_script(picture: Option<&str>) -> String {
     format!("window.inklingDesktop = Object.freeze({{ file: {} }});", file.unwrap_or(serde_json::Value::Null))
 }
 
+/// Share sheet target (INK-4, the MSIX windows.shareTarget entry): Windows launches Inkling with a ShareTarget
+/// activation when a person picks it under Share. The shared picture becomes a file this process opens: shared
+/// files keep their own path (opened like "Open with"); shared image data (Bitmap, e.g. a screenshot) is written
+/// to a temp file first. Null on any other launch (and, unpackaged, in dev). ShareTarget activation args need
+/// Windows 10 2004+; on older builds the cast fails and the app just opens as usual.
+#[cfg(windows)]
+fn shared_picture() -> Option<String> {
+    use windows::{
+        core::{Interface, HSTRING},
+        ApplicationModel::{
+            Activation::{ActivationKind, IShareTargetActivatedEventArgs},
+            AppInstance,
+        },
+    };
+    let args = AppInstance::GetActivatedEventArgs().ok()?;
+    if args.Kind().ok()? != ActivationKind::ShareTarget { return None; }
+    let op = args.cast::<IShareTargetActivatedEventArgs>().ok()?.ShareOperation().ok()?;
+    let _ = op.ReportStarted();
+    let got = take_shared(&op);
+    match &got {
+        Some(_) => { let _ = op.ReportDataRetrieved(); let _ = op.ReportCompleted(); }
+        None => { let _ = op.ReportError(&HSTRING::from("Inkling couldn't use that picture")); }
+    }
+    got
+}
+
+#[cfg(windows)]
+fn take_shared(op: &windows::ApplicationModel::DataTransfer::ShareTarget::ShareOperation) -> Option<String> {
+    use windows::{
+        core::Interface,
+        ApplicationModel::DataTransfer::{DataPackageView, StandardDataFormats},
+        Storage::{StorageFile, Streams::DataReader},
+    };
+    let data: DataPackageView = op.Data().ok()?;
+    let storage_items = StandardDataFormats::StorageItems().ok()?;
+    let bitmap = StandardDataFormats::Bitmap().ok()?;
+    if data.Contains(&storage_items).unwrap_or(false) {
+        if let Ok(items) = data.GetStorageItemsAsync().and_then(|o| o.join()) {
+            if let Ok(n) = items.Size() {
+                for i in 0..n {
+                    if let Ok(f) = items.GetAt(i).and_then(|it| it.cast::<StorageFile>()) {
+                        if let Ok(p) = f.Path() { if !p.is_empty() { return Some(p.to_string()); } }
+                    }
+                }
+            }
+        }
+    }
+    if data.Contains(&bitmap).unwrap_or(false) {
+        let go = || -> Option<String> {
+            let opened = data.GetBitmapAsync().ok()?.join().ok()?.OpenReadAsync().ok()?.join().ok()?;
+            let stream = opened.cast::<windows::Storage::Streams::IRandomAccessStream>().ok()?;
+            let size = stream.Size().ok()?;
+            if size == 0 { return None; }
+            let reader = DataReader::CreateDataReader(&stream).ok()?;
+            reader.LoadAsync(size.min(u32::MAX as u64) as u32).ok()?.join().ok()?;
+            let mut bytes = vec![0u8; size as usize];
+            reader.ReadBytes(&mut bytes).ok()?;
+            let path = std::env::temp_dir().join(format!("inkling-shared-{}.png", std::process::id()));
+            std::fs::write(&path, bytes).ok()?;
+            Some(path.to_string_lossy().into_owned())
+        };
+        if let Some(p) = go() { return Some(p); }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+fn shared_picture() -> Option<String> { None }
+
+/// When Inkling is already running (a window, or just the tray), a share launches a second process that the
+/// single-instance plugin then closes: the shared picture's path is dropped in this file first, and the running
+/// instance's plugin callback picks it up (take_share_drop). Freshness keeps a crashed share from reopening later.
+fn share_drop_path() -> std::path::PathBuf { std::env::temp_dir().join("inkling-share-drop.txt") }
+fn write_share_drop(picture: &str) { let _ = std::fs::write(share_drop_path(), picture); }
+fn take_share_drop() -> Option<String> {
+    let p = share_drop_path();
+    let s = std::fs::read_to_string(&p).ok()?;
+    let fresh = std::fs::metadata(&p).and_then(|m| m.modified()).map(|t| t.elapsed().map(|d| d.as_secs() < 60).unwrap_or(false)).unwrap_or(false);
+    let _ = std::fs::remove_file(&p);
+    let s = s.trim().to_string();
+    if fresh && !s.is_empty() && Path::new(&s).is_file() { Some(s) } else { None }
+}
+
 fn open(app: &AppHandle, picture: Option<String>) {
     let n = WINDOWS.fetch_add(1, Ordering::SeqCst);
     let handle = app.clone();
@@ -101,10 +184,14 @@ fn read_text(bytes: &[u8]) -> Result<String, String> {
 fn read_text(_: &[u8]) -> Result<String, String> { Err("Copy text needs Windows here".into()) }
 
 fn main() {
+    // A Share sheet launch carries its picture in the activation, not argv: take it before anything else, and
+    // drop it for the running instance in case this process turns out to be a second one (closed below).
+    let share_pic = shared_picture();
+    if let Some(p) = &share_pic { write_share_drop(p); }
     tauri::Builder::default()
-        // a second "Open with" while Inkling is open: a new window for that picture (or bring the app forward)
+        // a second "Open with" (or a Share) while Inkling is open: a new window for that picture (or bring the app forward)
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            match picture_arg(&argv) {
+            match picture_arg(&argv).or_else(take_share_drop) {
                 Some(p) => open(app, Some(p)),
                 None => match app.webview_windows().values().next() {   // (only the tray is left: a fresh window)
                     Some(w) => { let _ = w.unminimize(); let _ = w.set_focus(); }
@@ -117,7 +204,8 @@ fn main() {
         .setup(|app| {
             let argv: Vec<String> = std::env::args().collect();
             watch::start(app.handle(), open)?;
-            let pic = picture_arg(&argv);
+            let drop = take_share_drop();   // consume this launch's drop either way, so no later launch reopens it
+            let pic = picture_arg(&argv).or_else(|| share_pic.clone()).or(drop);
             if pic.is_some() || !watch::launched_at_startup() { open(app.handle(), pic); }   // at sign-in: just the tray
             Ok(())
         })

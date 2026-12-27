@@ -7,7 +7,8 @@ Works with a stylus (S Pen, Surface pen): pressure-sensitive Draw, the side butt
 Paste (Ctrl+V) or open a picture, mark it up, Copy or Save PNG. Everything stays in your browser — nothing is uploaded.
 
 **Use it:** https://chandelle-softworks.github.io/inkling/ — in Edge: … > Apps > Install this site as an app (then "Open with > Inkling" works for
-images, and the clipboard permission sticks, so it opens with the picture on your clipboard).
+images, and the clipboard permission sticks, so it opens with the picture on your clipboard). Installed (web, Android or Windows), Inkling is also a
+Share target: another app's Share menu sends it a picture, ready to mark up.
 
 ## Layout
 - `src/core/`: the editor and the app. Kept self-contained on purpose, so the editor can be embedded into other host apps:

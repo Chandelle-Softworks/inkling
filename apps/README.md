@@ -5,7 +5,8 @@ Built by `.github/workflows/apps.yml` (Actions tab > apps > Run workflow, or pus
 ## Windows (`inkling-windows` artifact)
 `Inkling.msixbundle` (x64 and arm64 in one file) + `Inkling.cer` + `INSTALL.txt`. `apps/desktop` is a small Tauri app (Rust, `src-tauri/`) that shows the
 offline page (`dist-offline/Markup.html`, copied to `app/index.html`) in the WebView2 built into Windows, with "Open with > Inkling" for pictures (handed to
-the page as `window.inklingDesktop.file`, see `src/desktop.ts`) and clipboard access. The workflow builds `Inkling.exe` with `tauri build --no-bundle` and
+the page as `window.inklingDesktop.file`, see `src/desktop.ts`) and clipboard access. The MSIX also declares a Share sheet target
+(`windows.shareTarget`, image files and bitmap data): "Share > Inkling" opens the shared picture the same way (see `shared_picture` in `src-tauri/src/main.rs`). The workflow builds `Inkling.exe` with `tauri build --no-bundle` and
 packs the MSIX itself from `msix/AppxManifest.xml` + `build/appx/` with the Windows SDK's makeappx. Self-signed: trust `Inkling.cer` once
 (Local Machine > Trusted People), then double-click the `.msixbundle`.
 It also lives in the tray (`src-tauri/src/watch.rs`, started at sign-in by the MSIX startup task): each new snip in the Screenshots folder (or, if picked in
@@ -35,6 +36,7 @@ The first submission (listing, age rating, pricing) has to be finished by hand i
 
 ## Android (`inkling-android` artifact)
 `Inkling.apk`: Capacitor with the page bundled in, so it works offline. Install by opening the APK on the phone (allow installs from that app when asked).
+It is also a Share menu target for pictures: after `cap sync`, `node apply-share-target.mjs android` adds the SEND image intent filter to the generated manifest and copies `native/` (MainActivity + the InklingShare plugin) into the generated sources; the plugin hands the shared picture to the page (see `src/share.ts`).
 Until a keystore is set, builds use the debug key. To sign with your own (keep the .jks safe: Android only updates an app signed with the same key):
 
 ```sh
