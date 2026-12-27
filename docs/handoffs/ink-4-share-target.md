@@ -4,8 +4,10 @@
 (installed PWA), Android (APK) and Windows (MSIX). No `src/core` changes: everything plugs into `MarkupApp`'s
 existing `initialPicture` prop via `src/main.tsx`, like the hub/desktop hand-offs.
 
-**Branch/PR:** `feat/share-target` (PR to be filled in on push). State: implemented, tests pass locally, native
-compiles verified by `apps.yml` CI on the PR (windows + android jobs). Not merged, not released.
+**Branch/PR:** `feat/share-target`, PR #49 (https://github.com/Chandelle-Softworks/inkling/pull/49). State:
+implemented and tests pass locally. The PR's `apps` jobs (windows + android) never started — GitHub reports
+"your account is locked due to a billing issue" (run 52061123002) — so the native compiles are still unverified
+by CI. Not merged (house rule: merge once checks pass), not released.
 
 ## What changed
 
@@ -56,5 +58,8 @@ compiles verified by `apps.yml` CI on the PR (windows + android jobs). Not merge
 
 ## Next
 
-Merge once `apps.yml` + pages checks pass, then a version tag release ships it. Device-verify: Android
-Gallery > Share > Inkling; Windows Photos > Share > Inkling; installed web app in an Android share sheet.
+Once the GitHub billing lock clears, re-run PR #49's checks; merge when `apps` (windows + android) and pages
+are green, then a version tag release ships it. Device-verify: Android Gallery > Share > Inkling; Windows
+Photos > Share > Inkling; installed web app in an Android share sheet. (Alternative local proof: install
+rustup + the MSVC target on a dev PC and `cargo check` in `apps/desktop/src-tauri`, and build the APK with
+an Android SDK — neither exists on the PC that wrote this.)
