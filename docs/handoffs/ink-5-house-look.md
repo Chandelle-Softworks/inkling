@@ -19,7 +19,8 @@ Branch `ink-5/house-look` starts at `1a4e15c` (1.4.0). Implementation commit `9d
 - `git ls-remote origin refs/heads/main` matched local main at the start. No existing INK-5 branch or open PR was found.
 - Verified the font package against the registry SHA-512 integrity value. Rendered the three static mockups in headless Edge, visually reviewed both modes at 1120 and 360 px and verified the planner attachments. These are design previews only.
 - `git diff --check` passed. `git diff --cached --check` found a trailing space in the upstream OFL. Removed that space and the check passed.
-- Available physical memory reached 7.6 GB, below the 8 GB stop point. A later preflight measured 7.2 GB and stopped before TypeScript started. Both stops were logged on INK-5. No app build, automated tests or platform checks yet. No installer produced.
+- Available physical memory reached 7.6 GB, below the 8 GB stop point. A later preflight measured 7.2 GB and stopped before TypeScript started. Both stops were logged on INK-5.
+- Once resources recovered, the isolated D: copy passed `node node_modules/typescript/bin/tsc --noEmit` and `node node_modules/vitest/vitest.mjs run src/core/MarkupApp.test.tsx src/core/selfcontained.test.ts --maxWorkers=1 --no-file-parallelism` (29 tests in 2 files). Preflight held the full suite due to CPU and memory pressure. No app build, runtime platform checks or installer yet.
 - The verification copy is at `D:\Temp\ink-5-951dc781\verify`. Refresh its sources from this branch before checks. The three mockup PNGs and their preview source are in its parent directory.
 
 ## Resume
