@@ -36,7 +36,7 @@
 .mk-bgpick { position: relative; display: inline-flex; }
 .mk-bgpick .btn { gap: 6px; }
 .mk-bginput { position: absolute; left: 0; bottom: 0; width: 100%; height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }   /* hidden; the picker opens under the Color button */
-.srv-tx { position: absolute; z-index: 2; min-width: 120px; max-width: 90%; resize: both; line-height: 1.25; white-space: pre-wrap; transform: translateY(-2px); font: 700 14px Roboto, sans-serif; padding: 4px 6px;
+.srv-tx { position: absolute; z-index: 2; min-width: 120px; max-width: 90%; resize: both; line-height: 1.25; white-space: pre-wrap; transform: translateY(-2px); font: 700 14px "DM Sans", sans-serif; padding: 4px 6px;
   border: 2px solid var(--accent); border-radius: 6px; background: rgba(255,255,255,.96); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 /* MarkupEditor.tsx: the five color dots + any color */
 .mk-dots { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px }
@@ -75,7 +75,7 @@
 .mk-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: 240px; margin: 0; padding: 6px; border: 1px solid var(--line, #d8dee8); border-radius: 10px; background: var(--panel, #fff); box-shadow: 0 4px 14px color-mix(in srgb, var(--ink, #000) 18%, transparent); }
 .mk-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink, #000) 30%, transparent); }
 .srv-workspace { position: relative; }
-.mk-grow { position: absolute; z-index: 2; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line, #d8dee8); border-radius: 50%; background: var(--panel, #fff); color: var(--ink, #222); font: 700 14px/1 Roboto, sans-serif; cursor: pointer; opacity: .75; }
+.mk-grow { position: absolute; z-index: 2; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line, #d8dee8); border-radius: 50%; background: var(--panel, #fff); color: var(--ink, #222); font: 700 14px/1 "DM Sans", sans-serif; cursor: pointer; opacity: .75; }
 .mk-grow:hover { opacity: 1; border-color: var(--accent, #4e8cf9); background: color-mix(in srgb, var(--accent, #4e8cf9) 15%, var(--panel, #fff)); }
 /* Tool icons (line icons, each tool its own colour) and their short labels: labels show in the dock only */
 .mk-ic { flex: none; }

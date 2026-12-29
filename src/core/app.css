@@ -1,27 +1,129 @@
-/* Standalone Inkling app (MarkupApp.tsx): a slim header, the editor (layout="dock") fills the rest of the window. */
-body { margin: 0; background: var(--bg, #f3f3f3); }
-.mka { display: flex; flex-direction: column; height: 100vh; height: 100dvh; box-sizing: border-box; }
-.mka-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; background: var(--panel, #fff); border-bottom: 1px solid var(--line, #d9d6d3); }
-.mka-brand { display: flex; align-items: center; gap: 10px; margin-right: 8px; }
-.mka-brand svg { display: block; }
-.mka-top h1 { font-size: 15px; font-weight: 600; margin: 0; }
-.mka-msg { flex: 1; min-width: 0; font-size: 12px; color: var(--muted, #616161); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mka-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.mka-ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.mka-ed .srv-ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Standalone shell. The shared editor's bar and floating dock still belong to embedded callers. */
+body { margin: 0; background: var(--bg); }
+.mka {
+  display: flex; flex-direction: column; height: 100vh; height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box; container-type: inline-size;
+  --strip: var(--tint, var(--panel2)); --surface: var(--card, var(--panel));
+}
+.mka-top, .mka-brand, .mka-win, .ink-actions, .ink-status, .ink-status [role="toolbar"], .ink-size {
+  display: flex; align-items: center;
+}
+.mka-top {
+  background: var(--strip); border-bottom: 1px solid var(--line); padding-left: 12px;
+  gap: 12px; min-height: max(40px, var(--btn-h)); user-select: none;
+}
+.mka-brand { gap: 8px; }
+.mka-frameless .mka-brand > * { pointer-events: none; }
+.mka-top h1 { font-size: 16px; font-weight: 700; margin: 0; }
+.mka-name, .mka-msg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mka-name { border-left: 1px solid var(--line); padding-left: 12px; }
+.mka-win { align-self: stretch; }
+.mka-win button, .mka-toggle, .ink-tabs button, .ink-quick button {
+  align-self: stretch; background: none; font: inherit; border: 0; color: var(--ink); cursor: pointer;
+}
+.mka-win button, .mka-toggle, .ink-quick button { width: 46px; display: grid; place-items: center; }
+.mka-win button:hover, .mka-toggle:hover, .ink-tabs button:hover, .ink-quick button:hover { background: var(--accent-soft); }
+.mka-toggle[aria-expanded="false"] svg { transform: rotate(180deg); }
+.mka-ed, .mka-ed .srv-ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mka-ed .srv-stage { flex: 1; height: auto; min-height: 0; max-height: none; }
-.mka-ed .srv-cv:not([style]) { max-height: calc(100vh - 150px); }   /* Fit = the window here (the site caps it at 46vh) */
-/* frameless desktop window (windowControls): the header is the title bar; its controls sit flush in the top right corner */
-.mka-frameless { padding-right: 0; user-select: none; -webkit-user-select: none; }
-.mka-frameless .mka-brand > * { pointer-events: none; }   /* the logo and name drag the window too */
-.mka-win { display: flex; align-self: stretch; margin: -8px 0 -8px 6px; }
-.mka-win button { width: 46px; border: 0; background: transparent; color: var(--ink, #242424); display: grid; place-items: center; cursor: default; }
-.mka-win button:hover { background: var(--panel2, #f4f4f4); }
-.mka-win button.mka-close:hover { background: #c42b1c; color: #fff; }
-.mka-win svg { display: block; }
-.mka-open { cursor: pointer; } .mka-open input { display: none; }
-@media (max-width: 640px) {   /* phone: icon-only header buttons (the words stay as their accessible names), status on its own line */
-  .mka-top { gap: 4px; padding: 6px 8px; } .mka-brand { margin-right: auto; } .mka-top h1 { display: none; }
-  .mka-top .btn { font-size: 0; gap: 0; width: 40px; padding: 0; }   /* Save PNG too, so Copy text still fits on one row */
-  .mka-msg { order: 3; flex-basis: 100%; }
+.mka-ed .srv-cv:not([style]) { max-height: calc(100vh - 150px); }
+
+/* The unwrapped command row determines when to show tabs, including any host-supplied commands. */
+.ink-ribbon { position: relative; flex: none; z-index: 7; background: var(--surface); border-bottom: 1px solid var(--line); }
+.ink-row { display: flex; align-items: stretch; padding: 5px 0; }
+.ink-group { flex: 1 0 auto; display: flex; flex-direction: column; align-items: stretch; padding: 0 6px; }
+.ink-group + .ink-group { border-left: 1px solid var(--line); }
+.ink-caption {
+  margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 700;
+  text-align: center; letter-spacing: 1px; text-transform: uppercase;
+}
+.ink-actions { justify-content: space-evenly; }
+.ink-actions > .btn, .ink-actions > span > .btn {
+  position: relative; flex-direction: column; flex: none; gap: 5px;
+  min-width: 44px; width: auto; height: 56px; padding: 4px 5px; border: 0;
+  border-radius: 5px; font-size: 12px; font-weight: 550; line-height: 1.2; white-space: nowrap;
+}
+.ink-actions > .btn-primary { padding-inline: 10px; }
+.ink-actions > .btn-primary svg { --accent: currentColor; }
+.ink-actions > .btn:not(.btn-primary), .ink-actions > span > .btn { color: var(--ink); background: transparent; }
+.ink-actions > .btn:not(.btn-primary):hover:not(:disabled), .ink-actions > span > .btn:hover:not(:disabled) { background: var(--accent-soft); }
+.ink-actions > .btn[aria-pressed="true"], .ink-actions > span > .btn[aria-pressed="true"] {
+  background: var(--strip); box-shadow: inset 0 -3px var(--accent);
+}
+.ink-actions .ink-file { cursor: pointer; }
+.ink-file input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.ink-file:focus-within { box-shadow: var(--focus-ring); }
+.ink-actions .mk-lbl { font-size: inherit; }
+.ink-actions .srv-tool .mk-caret { top: 4px; right: 2px; }
+.ink-actions .mk-swatch { width: 20px; height: 20px; border: 1px solid var(--surface); }
+.ink-actions .mka-hub > .btn svg { width: 22px; height: 22px; }
+.ink-tabs, .ink-quick, .ink-short { display: none; }
+.mka:not(:has(.mka-win)) .ink-ribbon[data-compact] .ink-quick {
+  display: flex; position: absolute; bottom: calc(100% + 1px); right: 46px; height: max(40px, var(--btn-h));
+}
+.mka:has(.ink-ribbon[data-compact]:not([hidden]) .ink-quick) .mka-top:not(.mka-frameless) .mka-name { margin-right: 92px; }
+.ink-ribbon[data-compact] .ink-tabs { display: flex; height: var(--btn-h); border-bottom: 1px solid var(--line); }
+.ink-tabs button { flex: 1; font-weight: 600; }
+.ink-tabs [aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 -3px var(--accent); }
+.ink-ribbon[data-compact] .ink-group { padding: 0; border: 0; min-width: 0; }
+.ink-ribbon[data-compact] .ink-group[data-selected="false"], .ink-ribbon[data-compact] .ink-caption { display: none; }
+.ink-ribbon[data-compact] .ink-actions { width: 100%; max-width: 680px; margin: auto; }
+.ink-ribbon[data-compact] .ink-row { height: 56px; }
+.mk-dock .ink-ribbon .mk-drawer, .mk-dock .ink-ribbon .mk-pop { top: 100%; bottom: auto; }
+.ink-ribbon .mk-drawer-in { border-radius: 0; max-height: 40dvh; }
+.ink-ribbon .mk-drawer.open .mk-drawer-in { overflow-y: auto; }
+.ink-ribbon .mk-pop { left: auto; right: 0; border-radius: 5px; }
+.ink-ribbon .mk-drawer.open .mk-drawer-in { border-width: 0 0 1px; }
+.ink-context {
+  position: absolute; bottom: calc(var(--btn-h) + 8px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+  width: max-content; max-width: calc(100% - 30px); z-index: 6;
+  background: var(--surface); border: 1px solid var(--line); padding: 5px; border-radius: 5px;
+}
+
+/* Keep tool feedback and zoom available even when the ribbon is hidden. */
+.ink-status {
+  min-height: var(--btn-h); flex: none; gap: 10px; padding: 0 5px 0 12px; background: var(--surface);
+  border-top: 1px solid var(--line); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.ink-status .btn { border: 0; min-height: var(--btn-h); }
+.ink-status .btn-icon { width: var(--btn-h); }
+.ink-active { border-left: 3px solid var(--accent); padding: 2px 8px; background: var(--strip); font-weight: 650; }
+.ink-count, .ink-size { border-left: 1px solid var(--line); padding-left: 10px; white-space: nowrap; }
+.ink-size { gap: 6px; }
+.ink-size svg { width: 17px; height: 17px; }
+.ink-zoom { min-width: 38px; text-align: center; }
+.mka-msg { color: var(--muted); }
+@container (max-width: 680px) {
+  .ink-status { gap: 4px; padding: 0 2px 0 6px; font-size: 11px; }
+  .ink-count, .ink-size svg, .ink-status:has(.mka-msg:not(:empty)) .ink-size { display: none; }
+  .ink-size { padding-left: 4px; }
+  .ink-active { padding-inline: 5px; }
+  .ink-status .btn { padding-inline: 4px; }
+  .ink-zoom { min-width: 32px; }
+  .ink-actions > .btn, .ink-actions > span > .btn { padding-inline: 3px; }
+  .ink-group[aria-label="Markup"] .ink-actions > * { flex: 1 1 0; min-width: 0; }
+  .ink-group[aria-label="Markup"] .mk-pop-wrap > .srv-tool { width: 100%; min-width: 0; }
+  .ink-group[aria-label="Markup"] .mk-lbl { font-size: 10.5px; }
+  .ink-group[aria-label="Markup"] .srv-tool { padding: 0; }
+  .ink-context .btn { padding-inline: 6px; }
+  .ink-context .mk-bubble { border-right: 0; }
+}
+@container (max-width: 419px) {
+  .mka-top { padding-left: 7px; gap: 7px; }
+  .mka-name { padding-left: 7px; }
+  .ink-actions > .btn, .ink-actions > span > .btn { font-size: 11px; }
+  .ink-group[aria-label="Markup"] .mk-lbl { font-size: 10px; }
+  .ink-long { display: none; }
+  .ink-short { display: inline; }
+  .ink-active { max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@container (max-width: 359px) {
+  .ink-group[aria-label="Markup"] .mk-lbl { display: none; }
+  .ink-status .ink-size { font-size: 10px; }
+  .ink-status .btn { min-width: 32px; }
+}
+@media (pointer: coarse) {
+  .ink-ribbon .mk-shape, .ink-ribbon .mk-pin { min-width: 44px; min-height: 44px; }
 }

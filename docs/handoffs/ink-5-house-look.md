@@ -1,0 +1,27 @@
+# INK-5 · Inkling house style
+
+## Goal
+
+Apply the owner’s Inkling palette, a collapsible ribbon, a status bar and local DM Sans. Check light and dark on Windows, Android and the web. Preserve the frameless desktop window and embedded editor controls.
+
+## Current state
+
+Work on `ink-5/house-look` starts at `1a4e15c` (1.4.0). This is a draft. Nothing merged, deployed, released or installed.
+
+- Three mockups are attached to INK-5. Use the individual A (navy and mint), B (plum and apricot) and C (pine and honey) sheets. Disregard the earlier two-option sheet. The palette decision will arrive as a task note. The existing base colors remain untouched pending that decision.
+- `src/core/MarkupApp.tsx` and `src/main.tsx` provide the title strip, file name, host commands and export actions. `src/core/Ribbon.tsx` measures whether the commands fit a single row, including optional host actions. HS-N5 permits tabs only on overflow.
+- `src/core/MarkupEditor.tsx`, `app.css` and `editor.css` connect existing tools and zoom to the ribbon and footer. View-only mode leaves out editing. The standalone canvas no longer reserves space for a floating dock. Embedded editors keep the bar and dock options.
+- DM Sans Latin variable WOFF2 and its OFL are in `src/fonts/` (Fontsource 6.0.1). `src/base.css`, `index.html`, the offline and library Vite configs and `package.json` handle local delivery. Check that the license is present in all three outputs.
+- `src/core/MarkupApp.test.tsx` covers grouping, compact mode, collapse, view-only actions and status.
+
+## Checks and blockers
+
+- `git ls-remote origin refs/heads/main` matched local main at the start. No existing INK-5 branch or open PR was found.
+- Verified the font package against the registry SHA-512 integrity value. Rendered the three static mockups in headless Edge, visually reviewed both modes at 1120 and 360 px and verified the planner attachments. These are design previews only.
+- `git diff --check` passed. No app build, automated tests or platform checks yet. Available physical memory reached 7.6 GB, below the 8 GB stop point. Logged the stop on the task. No installer produced.
+
+## Resume
+
+1. Read the latest INK-5 notes and checklist, verify the branch and PR, and wait for the palette decision before doing color work. Check title, canvas surround, two-tone icons, controls, status and native surfaces in both themes.
+2. Check host resources and concurrent jobs before work. Keep output, temporary files, npm and Gradle caches and test browsers on D:. Use one build at a time. Stop builds and update INK-5 below 4 GB free on C: or 8 GB free physical RAM. No emulator, VM or Sandbox until after the requested PC restart.
+3. In a D: copy run `npx tsc --noEmit`, `npm test -- --maxWorkers=1 --no-file-parallelism`, `npm run build`, `npm run build:offline` and `npm run build:lib` sequentially. Check the actual web, Windows and Android UIs in both themes, including narrow widths, drawer pins, text and stickers, zoom, copy and Save PNG. Record evidence on the task and update this handoff before merge.

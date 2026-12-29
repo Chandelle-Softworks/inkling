@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { plateExit, wrapLines } from "./geom";
 import type { Item, Pad, ShapeKind } from "./types";
 import { fromPx, toPx, type Live } from "./live";
+import { Ribbon, RibbonIcon, type RibbonContent } from "./Ribbon";
 import { Btn, PickerInput } from "../ui";
 import "./editor.css";
 
@@ -26,7 +27,7 @@ type Pins = { drawer: "shapes" | "marks" | null; color: boolean };
 const PINS_KEY = "markup-pins";
 const readPins = (): Pins => { try { const p = JSON.parse(localStorage.getItem(PINS_KEY) || "{}"); return { drawer: p.drawer === "shapes" || p.drawer === "marks" ? p.drawer : null, color: !!p.color }; } catch { return { drawer: null, color: false }; } };
 /** Initials beside a sticker: bold, 45% of its height, bottom-aligned just right of it. */
-const initialsFont = (h: number) => `bold ${Math.max(10, Math.abs(h) * 0.45)}px Roboto, sans-serif`;
+const initialsFont = (h: number) => `bold ${Math.max(10, Math.abs(h) * 0.45)}px "DM Sans", sans-serif`;
 export const SHAPES: { k: ShapeKind; label: string; glyph: string }[] = [
   { k: "star", label: "Star", glyph: "★" }, { k: "circle", label: "Filled circle", glyph: "●" }, { k: "triangle", label: "Triangle", glyph: "▲" },
   { k: "square", label: "Square", glyph: "■" }, { k: "diamond", label: "Diamond", glyph: "◆" }];
@@ -82,7 +83,7 @@ export function draw(c: HTMLCanvasElement, base: HTMLImageElement | null, items:
         const P = (u: number, v: number): [number, number] => { const dx = (u - 0.5) * w, dy = (v - 0.5) * h; return [cx + dx * c - dy * s, cy + dx * s + dy * c]; };
         g.moveTo(...P(0.3, 0.15)); g.lineTo(...P(0.72, 0.5)); g.lineTo(...P(0.3, 0.85));
       }
-      else if (it.shape === "question") { g.save(); g.font = `bold ${h}px Roboto, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("?", x + w / 2, y + h * 0.54); g.restore(); }
+      else if (it.shape === "question") { g.save(); g.font = `bold ${h}px "DM Sans", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("?", x + w / 2, y + h * 0.54); g.restore(); }
       else { g.moveTo(x + w * 0.18, y + h * 0.18); g.lineTo(x + w * 0.82, y + h * 0.82); g.moveTo(x + w * 0.82, y + h * 0.18); g.lineTo(x + w * 0.18, y + h * 0.82); }
       g.lineWidth = Math.max(lw, w * 0.14); g.stroke();
       if (it.text) { g.font = initialsFont(h); g.textBaseline = "bottom"; g.fillText(it.text, x + w * 1.02, y + h); }
@@ -177,7 +178,7 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-const font = (it: Item) => `bold ${it.h}px Roboto, sans-serif`;
+const font = (it: Item) => `bold ${it.h}px "DM Sans", sans-serif`;
 /** A label's wrap width in canvas px (w; older labels without one wrap at 18 em). */
 const textW = (it: Item) => (it.w > 0 ? it.w : it.h * 18);
 /** The see-through plate behind a label that has its own arrow: the words' box plus a little padding. */
@@ -244,10 +245,11 @@ export interface MarkupApi {
   stamp: (pin: string, shape: ShapeKind) => void;
 }
 
-export function MarkupEditor({ img, items: storedItems, setItems: storeItems, onRedo, onUndo, pad, setPad, active, onCopy, hint = true, textPx, popOut = true, textBg = "none", fit, viewOnly = false, strip, live, api, layout = "bar", onCrop }: { img: string; items: Item[]; setItems: (f: (x: Item[]) => Item[], keep?: boolean) => void;
+export function MarkupEditor({ img, items: storedItems, setItems: storeItems, onRedo, onUndo, pad, setPad, active, onCopy, hint = true, textPx, popOut = true, textBg = "none", fit, viewOnly = false, strip, live, api, layout = "bar", ribbon, onCrop }: { img: string; items: Item[]; setItems: (f: (x: Item[]) => Item[], keep?: boolean) => void;
   onRedo: () => void; onUndo: () => void; pad: Pad; setPad: (p: Pad) => void; active: boolean; onCopy?: () => void; hint?: boolean; textPx?: number; popOut?: boolean;
   /** "bar" (default): the toolbar sits on top of the canvas. "dock": the canvas fills the editor and the tools float in a dock at the bottom
    *  (labelled, touch and pen sized), the view controls top right, the text background over the dock while it applies (Inkling app). */ layout?: "bar" | "dock";
+  /** The standalone app supplies its file and export commands alongside the editor tools. */ ribbon?: RibbonContent;
   /** Crop tool (shown only when given): the user drags round the part to keep; the host gets that rectangle in canvas px (the picture sits at
    *  pad.l, pad.t) and replaces the picture, marks and pad itself (MarkupApp: one undo step). */ onCrop?: (r: { x: number; y: number; w: number; h: number }) => void;
   /** New text boxes' background: "none" (the site) or a color (the Markup app: white plate + border in the text color). */ textBg?: string;
@@ -424,7 +426,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     const onPaste = (e: ClipboardEvent) => { if (viewOnly) return; const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith("image/")); if (f) { e.preventDefault(); addImage(f); } };
     W.addEventListener("paste", onPaste); return () => W.removeEventListener("paste", onPaste);
   });
-  const g2 = () => { const g = cv.current?.getContext("2d") ?? null; if (g) g.font = `bold ${th}px Roboto, sans-serif`; return g; };
+  const g2 = () => { const g = cv.current?.getContext("2d") ?? null; if (g) g.font = `bold ${th}px "DM Sans", sans-serif`; return g; };
   const hit = (x: number, y: number) => { const g = g2(); return items.map((it, k) => [box(it, g), k] as const).reverse().find(([b], n, all) => !items[all[n][1]].hidden && x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6)?.[1] ?? -1; };
   /** The eraser's target under the point: strokes (pen, arrow, box outline) by distance to the line, everything else by its box. */
   const eraseHit = (x: number, y: number, only: (it: Item, k: number) => boolean = () => true) => {
@@ -639,7 +641,9 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     setPad(next);
   };
   /** Every toolbar tool is the same square button (.srv-tool); a drop-down one carries a small caret in its corner. */
-  const T = (t: Tool, label: string, glyph: React.ReactNode, testid?: string, short?: string) => <Btn size="sm" variant="secondary" className="srv-tool" pressed={tool === t} aria-label={label} title={label} data-testid={testid} onClick={() => setTool(t)}>{glyph}{short && <span className="mk-lbl">{short}</span>}</Btn>;
+  const T = (t: Tool, label: string, glyph: React.ReactNode, testid?: string, short?: string) => <Btn size="sm" variant="secondary" className="srv-tool" pressed={tool === t} aria-label={label} title={label} data-testid={testid} onClick={() => setTool(t)}>
+    {glyph}{short && <span className="mk-lbl">{ribbon && t === "label" ? <><span className="ink-long">{short}</span><span className="ink-short">Note</span></> : short}</span>}
+  </Btn>;
   const dock = layout === "dock" && !live;
   const padded = pad.t + pad.r + pad.b + pad.l > 0;
   // Toolbar menus (shapes / symbols drawer, color): one open at a time; a press anywhere outside closes it
@@ -714,25 +718,31 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     ? <Btn size="sm" variant="ghost" icon="contract" label="Bring the editor back into the page" data-testid="mk-popin" onClick={bringBack} />
     : <Btn size="sm" variant="ghost" icon="external" label="Open in its own window" data-testid="mk-popout" onClick={popOutNow} />);
   const canvasW = (base?.naturalWidth || 900) + pad.l + pad.r, canvasH = (base?.naturalHeight || 600) + pad.t + pad.b;
-  const DOCK_H = dock && !viewOnly ? 96 : 0;   // the floating dock covers the bottom of the stage: fit and centre above it
-  const fitScale = Math.min(1, Math.max(1, stageSize.w - 144) / canvasW, Math.max(1, stageSize.h - 144 - DOCK_H) / canvasH);
+  const DOCK_H = dock && !ribbon && !viewOnly ? 96 : 0;   // the floating dock covers the bottom of the stage: fit and centre above it
+  const margin = ribbon ? 36 : 72;
+  const fitScale = Math.min(1, Math.max(1, stageSize.w - 2 * margin) / canvasW, Math.max(1, stageSize.h - 2 * margin - DOCK_H) / canvasH);
   const displayScale = canvasScale ?? fitScale * (zoom || 1);
   view.current = { displayScale, fitScale };
-  // the margin round the canvas: 72 px, or (dock) whatever centres a canvas smaller than the stage
-  const mL = dock ? Math.max(72, Math.round((stageSize.w - canvasW * displayScale) / 2)) : 72, mT = dock ? Math.max(72, Math.round((stageSize.h - DOCK_H - canvasH * displayScale) / 2)) : 72;
+  // Keep the four space controls inside the workspace even at Fit.
+  const mL = dock ? Math.max(margin, Math.round((stageSize.w - canvasW * displayScale) / 2)) : 72, mT = dock ? Math.max(margin, Math.round((stageSize.h - DOCK_H - canvasH * displayScale) / 2)) : 72;
   const textBackground = items[sel]?.t === "text" ? items[sel].background ?? (items[sel].tip ? items[sel].color : "none") : background;
-  const toolsJsx = <>{live && T("interact", "Interact: use the chart itself (hover, zoom, its own menus)", icon("interact"), "mk-interact", "Interact")}{T("select", "Select, move, resize", icon("select"), undefined, "Select")}
-      {T("label", "Comment: click what you point at, then type (it gets its own arrow)", icon("comment"), "mk-label", "Comment")}
-      {T("text", "Text label", icon("text"), undefined, "Text")}
+  const toolIcon = (name: React.ComponentProps<typeof RibbonIcon>["name"], embedded: string) => ribbon ? <RibbonIcon name={name} /> : icon(embedded);
+  const cropTool = onCrop && T("crop", "Crop: drag round the part to keep", toolIcon("Crop", "crop"), "mk-crop", "Crop");
+  const freehand = <>
+      {T("pen", "Draw", toolIcon("Draw", "pen"), undefined, "Draw")}
+      {T("erase", "Eraser: click or drag across marks to remove them", toolIcon("Eraser", "erase"), undefined, "Eraser")}
+    </>;
+  const commentTool = T("label", "Comment: click what you point at, then type (it gets its own arrow)", toolIcon("Comment", "comment"), "mk-label", "Comment");
+  const toolsJsx = <>{live && T("interact", "Interact: use the chart itself (hover, zoom, its own menus)", icon("interact"), "mk-interact", "Interact")}{T("select", "Select, move, resize", toolIcon("Select", "select"), undefined, "Select")}
+      {ribbon ? freehand : commentTool}
+      {T("text", "Text label", toolIcon("Text", "text"), undefined, "Text")}
+      {ribbon && commentTool}
       <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!drawOn} aria-label="Shapes" aria-expanded={drawerOpen && drawerKind === "shapes"} data-testid="mk-draws" title="Shapes: arrow, line, rectangle, circle (drag to draw)"
-          onClick={() => { if (!drawOn) lastDrawn.pick(); openMenu("shapes"); }}>{dock ? icon("shapes") : (drawOn ?? lastDrawn).glyph}{dock && <span className="mk-lbl">Shapes</span>}{caret}</Btn></span>
+          onClick={() => { if (!drawOn) lastDrawn.pick(); openMenu("shapes"); }}>{dock ? toolIcon("Shapes", "shapes") : (drawOn ?? lastDrawn).glyph}{dock && <span className="mk-lbl">Shapes</span>}{caret}</Btn></span>
       <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" pressed={!!markOn} aria-label="Symbols" aria-expanded={drawerOpen && drawerKind === "marks"} data-testid="mk-shapes" title="Symbols: filled shapes and stickers (click to stamp, drag to size)"
-          onClick={() => { if (!markOn) lastMark.pick(); openMenu("marks"); }}>{dock ? icon("symbols") : (markOn ?? lastMark).glyph}{dock && <span className="mk-lbl">Symbols</span>}{caret}</Btn></span>
-      {initialsBox}
-      {T("pen", "Draw", icon("pen"), undefined, "Draw")}
-      {T("erase", "Eraser: click or drag across marks to remove them", icon("erase"), undefined, "Eraser")}
-      {onCrop && T("crop", "Crop: drag round the part to keep", icon("crop"), "mk-crop", "Crop")}
-      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" aria-label="Drawing color" aria-expanded={isOpen("color")} data-testid="mk-color" title="Drawing color" onClick={() => openMenu("color")}><span className="mk-swatch" style={{ background: color }} />{dock && <span className="mk-lbl">Colour</span>}{caret}</Btn>
+          onClick={() => { if (!markOn) lastMark.pick(); openMenu("marks"); }}>{dock ? toolIcon("Symbols", "symbols") : (markOn ?? lastMark).glyph}{dock && <span className="mk-lbl">Symbols</span>}{caret}</Btn></span>
+      {!ribbon && <>{initialsBox}{freehand}{cropTool}</>}
+      <span className="mk-pop-wrap"><Btn size="sm" variant="secondary" className="srv-tool" aria-label="Drawing color" aria-expanded={isOpen("color")} data-testid="mk-color" title="Drawing color" onClick={() => openMenu("color")}><span className="mk-swatch" style={{ background: color }} />{dock && <span className="mk-lbl">{ribbon ? "Color" : "Colour"}</span>}{caret}</Btn>
         {isOpen("color") &&<span className="mk-pop mk-dots" role="group" aria-label="Colors">{DOTS.map(c => <button key={c} type="button" className={`mk-dot${color === c ? " on" : ""}`} style={{ background: c }} aria-label={c} aria-pressed={color === c} onClick={() => { pickColor(c); setMenu(null); }} />)}
           <label className="srv-color mk-any" title="Any color"><input type="color" aria-label="Any color" value={color} onChange={e => pickColor(e.target.value)} /></label>{pinBtn("color")}</span>}</span></>;
   const selTip = tool !== "label" && items[sel]?.t === "text" && !!items[sel].tip;   // Comment on: the style is for the next one (the one just placed stays as it is)
@@ -754,16 +764,20 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
           <input ref={bgInput} type="color" className="mk-bginput" tabIndex={-1} aria-label="Text background color" value={/^#[0-9a-f]{6}$/i.test(textBackground) ? textBackground : backgroundColor}
             onChange={e => { const bg = e.target.value; setBackground(bg); setBackgroundColor(bg); if (items[sel]?.t === "text") setItems(v => v.map((it, i) => i === sel ? { ...it, background: bg } : it)); }} /></span>
       </span></>;
+  const undo = () => { setSel(-1); onUndo(); };
+  const redo = () => { setSel(-1); onRedo(); };
   const historyJsx = <>
-      <Btn size="sm" variant="ghost" icon="undo" label="Undo (Ctrl+Z)" data-testid="srv-undo" onClick={() => { setSel(-1); onUndo(); }} />
-      <Btn size="sm" variant="ghost" icon="redo" label="Redo (Ctrl+Y or Ctrl+Shift+Z)" data-testid="srv-redo" onClick={() => { setSel(-1); onRedo(); }} />
-      <Btn size="sm" variant="ghost" icon="trash" label="Delete selected" disabled={sel < 0} onClick={del} /></>;
+      <Btn size="sm" variant="ghost" icon={ribbon ? undefined : "undo"} title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)" data-testid="srv-undo" onClick={undo}>{ribbon && <><RibbonIcon name="Undo" />Undo</>}</Btn>
+      <Btn size="sm" variant="ghost" icon={ribbon ? undefined : "redo"} title="Redo (Ctrl+Y or Ctrl+Shift+Z)" aria-label="Redo (Ctrl+Y or Ctrl+Shift+Z)" data-testid="srv-redo" onClick={redo}>{ribbon && <><RibbonIcon name="Redo" />Redo</>}</Btn>
+      <Btn size="sm" variant="ghost" icon={ribbon ? undefined : "trash"} title="Delete selected" aria-label="Delete selected" disabled={sel < 0} onClick={del}>{ribbon && <><RibbonIcon name="Delete" />Delete</>}</Btn></>;
+  const addPicture = <label className={ribbon ? "btn ink-file" : "srv-up"}>{ribbon && <RibbonIcon name="Add image" />}<PickerInput type="file" accept="image/*" aria-label="Add image" onFiles={files => addImage(files[0])} />Add image</label>;
   const viewJsx = <>
       {!live && <><Btn size="sm" variant="ghost" pressed={!zoom && !canvasScale} onClick={() => { scrollGoal.current = null; stage.current?.scrollTo?.(0, 0); setZoom(0); setCanvasScale(null); }}>Fit</Btn>
       <Btn size="sm" variant="ghost" icon="minus" label="Zoom out" onClick={() => { setCanvasScale(null); setZoom(z => Math.max(0.25, (z || 1) / 1.25)); }} />
+      {ribbon && base && <span className="ink-zoom">{Math.round(displayScale * 100)}%</span>}
       <Btn size="sm" variant="ghost" icon="plus" label="Zoom in" onClick={() => { setCanvasScale(null); setZoom(z => Math.min(4, (z || 1) * 1.25)); }} />
-      {!viewOnly && padded && <Btn size="sm" variant="ghost" onClick={removeSpace}>Remove space</Btn>}
-      {!viewOnly && <label className="srv-up"><PickerInput type="file" accept="image/*" onFiles={files => addImage(files[0])} />Add image</label>}</>}</>;
+      {!viewOnly && padded && !ribbon && <Btn size="sm" variant="ghost" onClick={removeSpace}>Remove space</Btn>}
+      {!viewOnly && !ribbon && addPicture}</>}</>;
   const endJsx = <>
       <span className="mk-end">{onCopy && <Btn size="sm" variant="ghost" icon="copy" label="Copy this figure with its markup" data-testid="mk-copy" onClick={onCopy} />}{popBtn}</span></>;
   const drawerJsx = <>
@@ -774,8 +788,16 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
       </div>}</>;
   // the text background applies while writing or with a text box selected: in the dock it only shows then
   const textBgNow = tool === "text" || tool === "label" || items[sel]?.t === "text";
+  const toolName = drawOn?.label ?? markOn?.label ?? ({
+    select: "Select", label: "Comment", text: "Text", pen: "Draw", erase: "Eraser", crop: "Crop",
+  } as Partial<Record<Tool, string>>)[tool] ?? tool;
   const ed = <div className={`srv-ed${dock ? " mk-dock" : ""}`} data-testid="srv-editor">
-    {dock ? <>
+    {ribbon ? <>
+      <Ribbon content={ribbon} viewOnly={viewOnly} addImage={!viewOnly && addPicture} undo={undo} redo={redo}
+        edit={<>{historyJsx}{cropTool}<Btn size="sm" disabled={!padded} title="Remove space" aria-label="Remove space" onClick={removeSpace}><RibbonIcon name="Trim" />Trim</Btn></>}
+        markup={toolsJsx} drawer={drawerJsx} />
+      {!ribbon.collapsed && !viewOnly && (textBgNow || initialsBox) && <div className="ink-context" data-testid="mk-float-text">{textBgNow && textBgJsx}{initialsBox}</div>}
+    </> : dock ? <>
       {!viewOnly && <div className="srv-bar mk-dockbar" role="toolbar" aria-label="Inkling tools">{toolsJsx}<span className="srv-sep" />{historyJsx}{drawerJsx}</div>}
       {!viewOnly && textBgNow && <div className="mk-float mk-float-text" data-testid="mk-float-text">{textBgJsx}</div>}
       <div className="mk-float mk-float-view" role="toolbar" aria-label="View">{viewJsx}{endJsx}</div>
@@ -793,7 +815,7 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
     <div className={`srv-stage${live ? " mk-live" : ""}`} ref={stage} onContextMenu={context} aria-label={viewOnly ? "Picture (view only)" : "Markup canvas and surrounding workspace"} onPointerDown={viewOnly ? undefined : down} onPointerMove={viewOnly ? undefined : move} onPointerUp={viewOnly ? undefined : up} onPointerCancel={() => { drag.current = null; projection.current = null; }} onDoubleClick={viewOnly ? undefined : dbl}
       onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!viewOnly) addImage(e.dataTransfer.files[0], at(e)); }} onPointerLeave={() => { hover.current = null; }}
       tabIndex={0} onKeyDown={e => { if (!viewOnly && !tx && (e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); del(); } }}>
-      <div className="srv-workspace" style={live ? undefined : { width: Math.max(stageSize.w + pad.l * displayScale, canvasW * displayScale + mL + 72), height: Math.max(stageSize.h + pad.t * displayScale, canvasH * displayScale + mT + 72 + DOCK_H), ...(dock ? { padding: `${mT}px 72px ${72 + DOCK_H}px ${mL}px` } : {}) }}>
+      <div className="srv-workspace" style={live ? undefined : { width: Math.max(stageSize.w + pad.l * displayScale, canvasW * displayScale + mL + margin), height: Math.max(stageSize.h + pad.t * displayScale, canvasH * displayScale + mT + margin + DOCK_H), ...(dock ? { padding: `${mT}px ${margin}px ${margin + DOCK_H}px ${mL}px` } : {}) }}>
         {live && <div className="mk-live-node" data-testid="mk-live">{live.node}</div>}
         <canvas ref={cv} className={`srv-cv ${viewOnly || tool === "interact" ? "t-view" : `t-${tool}`}`} data-pass={live && (viewOnly || tool === "interact") ? "" : undefined} style={live ? undefined : { width: canvasW * displayScale, maxWidth: "none" }} />
         {/* expand the canvas: an arrow on each side adds white space there (room for comments) */}
@@ -806,6 +828,13 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
         style={{ left: tx.left, top: tx.top, width: tx.w, color, ...(tx.fontSize ? { fontSize: tx.fontSize } : {}) }} onChange={e => setTx({ ...tx, val: e.target.value })}
         onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTx(null); } }} onBlur={commitText} />}
     </div>
+    {ribbon && <footer className="ink-status">
+      <span className="ink-active">{viewOnly ? "View" : toolName}</span>
+      <span className="ink-count">{items.length} {items.length === 1 ? "mark" : "marks"}</span>
+      {base && <span className="ink-size"><RibbonIcon name="image" />{canvasW} × {canvasH} px</span>}
+      <span className="mka-msg" role="status" title={ribbon.message}>{ribbon.message}</span>
+      <div role="toolbar" aria-label="View">{viewJsx}{endJsx}</div>
+    </footer>}
     {strip && strip.items.length > 1 && <div ref={film} className="mk-film" role="listbox" aria-label="Pictures" data-testid="mk-film">
       {strip.items.map(p => <button key={p.id} type="button" role="option" aria-selected={p.id === strip.sel} aria-label={p.label} title={p.label} className={`mk-film-pic${p.id === strip.sel ? " on" : ""}`}
         data-testid={`mk-film-${p.id}`} onClick={() => strip.onPick(p.id)}>

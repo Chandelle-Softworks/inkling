@@ -32,17 +32,56 @@ describe("MarkupApp", () => {
     const win = screen.getByRole("group", { name: "Window" });
     fireEvent.click(screen.getByRole("button", { name: "Close" })); expect(close).toHaveBeenCalledOnce();
     expect(win.parentElement?.hasAttribute("data-tauri-drag-region")).toBe(true);
-    expect(screen.getByRole("status").hasAttribute("data-tauri-drag-region")).toBe(true);
+    expect(screen.getByText("Blank page").hasAttribute("data-tauri-drag-region")).toBe(true);
+    expect(screen.getByRole("status").closest("[data-tauri-drag-region]")).toBeNull();
     unmount(); render(<MarkupApp />);
     expect(screen.queryByRole("group", { name: "Window" })).toBeNull();
     expect(document.querySelector("[data-tauri-drag-region]")).toBeNull();
   });
-  it("uses the dock: labelled tools in a floating toolbar, view controls apart", () => {
+  it("groups commands in a collapsible ribbon and keeps view controls and the active tool in the status bar", () => {
     render(<MarkupApp />);
-    expect(screen.getByTestId("srv-editor").classList.contains("mk-dock")).toBe(true);
-    const dock = screen.getByRole("toolbar", { name: "Inkling tools" });
-    for (const l of ["Select", "Comment", "Text", "Shapes", "Symbols", "Draw", "Eraser"]) expect(dock.textContent).toContain(l);
+    const ribbon = screen.getByRole("toolbar", { name: "Inkling tools" });
+    for (const name of ["Image", "Edit", "Markup", "Export"]) expect(ribbon.contains(screen.getByRole("group", { name }))).toBe(true);
+    for (const l of ["Select", "Comment", "Text", "Shapes", "Symbols", "Draw", "Eraser"]) expect(ribbon.textContent).toContain(l);
+    fireEvent.click(screen.getByLabelText("Draw"));
+    fireEvent.click(screen.getByLabelText("Hide ribbon"));
+    expect(ribbon.hidden).toBe(true);
+    const footer = screen.getByRole("status").closest("footer")!;
+    expect(footer.textContent).toContain("Draw");
+    expect(footer.textContent).toContain("0 marks");
+    expect(footer.contains(screen.getByRole("button", { name: "Fit" }))).toBe(true);
+    fireEvent.click(screen.getByLabelText("Show ribbon"));
+    expect(ribbon.hidden).toBe(false);
+    expect(screen.getByLabelText("Draw").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps file, export and view actions in view-only mode without edit commands", () => {
+    render(<MarkupApp viewOnly />);
+    expect(screen.queryByTestId("srv-undo")).toBeNull();
+    expect(screen.queryByLabelText("Draw")).toBeNull();
+    expect(screen.getByLabelText("Open image")).toBeTruthy();
+    expect(screen.getByTestId("mka-save")).toBeTruthy();
     expect(screen.getByRole("toolbar", { name: "View" }).textContent).toContain("Fit");
+  });
+
+  it("shows ribbon groups one at a time when commands exceed the available width", () => {
+    const width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(360);
+    const content = vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(1100);
+    try {
+      render(<MarkupApp />);
+      const ribbon = screen.getByRole("toolbar", { name: "Inkling tools" });
+      expect(ribbon.hasAttribute("data-compact")).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Export" }));
+      expect(screen.getByRole("group", { name: "Export" }).dataset.selected).toBe("true");
+      expect(screen.getByRole("group", { name: "Markup" }).dataset.selected).toBe("false");
+      width.mockReturnValue(1200);
+      fireEvent.click(screen.getByLabelText("Hide ribbon"));
+      fireEvent.click(screen.getByLabelText("Show ribbon"));
+      expect(ribbon.hasAttribute("data-compact")).toBe(false);
+    } finally {
+      width.mockRestore();
+      content.mockRestore();
+    }
   });
 
   it("text boxes start with a colored background; stickers (check / X) take remembered initials", async () => {

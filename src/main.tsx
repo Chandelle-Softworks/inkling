@@ -16,4 +16,4 @@ const file = desktopFile();
 const shared = looksLikeShareLaunch();
 const initialPicture = file ? async () => desktopPicture(file) : async () => (await hubInitialPicture()) ?? (await shareInitialPicture());
 const note = file ? `Opened ${file.name}` : shared ? "Opened the picture shared with Inkling" : "Opened the picture from Agent Hub";
-createRoot(document.getElementById("root")!).render(<StrictMode><MarkupApp initialPicture={initialPicture} initialPictureNote={note} extraActions={hubActions} readText={readText} {...desktopChrome()} /><UpdateBanner /></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><MarkupApp initialPicture={initialPicture} initialPictureNote={note} initialPictureName={file?.name} extraActions={hubActions} readText={readText} {...desktopChrome()} /><UpdateBanner /></StrictMode>);

@@ -2,6 +2,7 @@
 // Core's own `../ui` import stays an external "@chandelle-softworks/inkling/ui", so a host can alias it to its own buttons.
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const UI = "@chandelle-softworks/inkling/ui";
@@ -16,8 +17,20 @@ function uiExternal(): Plugin {
   };
 }
 
+// Keep the optional standalone styles and base.css's relative font URL intact for package consumers.
+function standaloneStyles(): Plugin {
+  return {
+    name: "inkling-standalone-styles",
+    generateBundle() {
+      for (const path of ["core/app.css", "base.css", "fonts/dm-sans-latin-wght-normal.woff2", "fonts/OFL.txt"]) {
+        this.emitFile({ type: "asset", fileName: path.replace(/^core\//, ""), source: readFileSync(resolve("src", path)) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [uiExternal(), react()],
+  plugins: [uiExternal(), standaloneStyles(), react()],
   publicDir: false,
   build: {
     outDir: "dist-lib",
