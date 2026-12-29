@@ -6,7 +6,7 @@ Apply the owner’s Inkling palette, a collapsible ribbon, a status bar and loca
 
 ## Current state
 
-Work on `ink-5/house-look` starts at `1a4e15c` (1.4.0). This is a draft. Nothing merged, deployed, released or installed.
+Branch `ink-5/house-look` starts at `1a4e15c` (1.4.0). Implementation commit `9dd6cf1` was pushed and the remote head was confirmed with `git ls-remote origin refs/heads/ink-5/house-look`. [Draft PR #51](https://github.com/Chandelle-Softworks/inkling/pull/51) is open. Nothing merged, deployed, released or installed.
 
 - Three mockups are attached to INK-5. Use the individual A (navy and mint), B (plum and apricot) and C (pine and honey) sheets. Disregard the earlier two-option sheet. The palette decision will arrive as a task note. The existing base colors remain untouched pending that decision.
 - `src/core/MarkupApp.tsx` and `src/main.tsx` provide the title strip, file name, host commands and export actions. `src/core/Ribbon.tsx` measures whether the commands fit a single row, including optional host actions. HS-N5 permits tabs only on overflow.
@@ -18,7 +18,9 @@ Work on `ink-5/house-look` starts at `1a4e15c` (1.4.0). This is a draft. Nothing
 
 - `git ls-remote origin refs/heads/main` matched local main at the start. No existing INK-5 branch or open PR was found.
 - Verified the font package against the registry SHA-512 integrity value. Rendered the three static mockups in headless Edge, visually reviewed both modes at 1120 and 360 px and verified the planner attachments. These are design previews only.
-- `git diff --check` passed. No app build, automated tests or platform checks yet. Available physical memory reached 7.6 GB, below the 8 GB stop point. Logged the stop on the task. No installer produced.
+- `git diff --check` passed. `git diff --cached --check` found a trailing space in the upstream OFL. Removed that space and the check passed.
+- Available physical memory reached 7.6 GB, below the 8 GB stop point. A later preflight measured 7.2 GB and stopped before TypeScript started. Both stops were logged on INK-5. No app build, automated tests or platform checks yet. No installer produced.
+- The verification copy is at `D:\Temp\ink-5-951dc781\verify`. Refresh its sources from this branch before checks. The three mockup PNGs and their preview source are in its parent directory.
 
 ## Resume
 
