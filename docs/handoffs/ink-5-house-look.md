@@ -1,30 +1,23 @@
 # INK-5 · Inkling house style
 
-## Goal
+## Goal and decision
 
-Apply the owner’s Inkling palette, a collapsible ribbon, a status bar and local DM Sans. Check light and dark on Windows, Android and the web. Preserve the frameless desktop window and embedded editor controls.
+Apply navy and mint from the individual A preview (INK-N4) and check the ribbon, status bar and bundled DM Sans in both themes on Windows, Android and the web. Keep the embedded bar and dock modes. The owner reviews the screenshots before a merge. Merging to main publishes the site. No release authorized.
 
-## Current state
+## Branch and implementation
 
-Branch `ink-5/house-look` starts at `1a4e15c` (1.4.0). Implementation commit `9dd6cf1` was pushed and the remote head was confirmed with `git ls-remote origin refs/heads/ink-5/house-look`. [Draft PR #51](https://github.com/Chandelle-Softworks/inkling/pull/51) is open. Nothing merged, deployed, released or installed.
+[Draft PR #51](https://github.com/Chandelle-Softworks/inkling/pull/51) targets main from `ink-5/house-look`. The branch started at 1a4e15c (1.4.0). At resume the PR, local and remote branch matched f44d0c9. Pushed d44a80f and confirmed the PR head. Nothing merged, deployed, released or installed.
 
-- Three mockups are attached to INK-5. Use the individual A (navy and mint), B (plum and apricot) and C (pine and honey) sheets. Disregard the earlier two-option sheet. The palette decision will arrive as a task note. The existing base colors remain untouched pending that decision.
-- `src/core/MarkupApp.tsx` and `src/main.tsx` provide the title strip, file name, host commands and export actions. `src/core/Ribbon.tsx` measures whether the commands fit a single row, including optional host actions. HS-N5 permits tabs only on overflow.
-- `src/core/MarkupEditor.tsx`, `app.css` and `editor.css` connect existing tools and zoom to the ribbon and footer. View-only mode leaves out editing. The standalone canvas no longer reserves space for a floating dock. Embedded editors keep the bar and dock options.
-- DM Sans Latin variable WOFF2 and its OFL are in `src/fonts/` (Fontsource 6.0.1). `src/base.css`, `index.html`, the offline and library Vite configs and `package.json` handle local delivery. Check that the license is present in all three outputs.
-- `src/core/MarkupApp.test.tsx` covers grouping, compact mode, collapse, view-only actions and status.
+- `src/core/Ribbon.tsx` groups Image, Edit, Markup and Export. It measures the commands, including optional host actions, before using tabs. `MarkupApp.tsx`, `MarkupEditor.tsx`, `app.css` and `editor.css` handle compact mode, the collapsible ribbon, window controls, live tool and image data, and zoom. In compact mode, the title identifies an opened file so the footer can still display its dimensions.
+- `src/base.css` contains the selected light and dark tokens. `index.html` matches browser chrome to the title strip. `apps/android/native/MainActivity.java` follows configuration changes for the Android system bars and WebView. Capacitor generates a DayNight activity theme and `apply-share-target.mjs` copies this activity after sync. The navy launch backgrounds and frameless Tauri window already matched.
+- DM Sans Latin variable WOFF2 and its OFL are in `src/fonts/` (Fontsource 6.0.1). Check the hosted, offline, Android and library outputs. Tests in `src/core/MarkupApp.test.tsx` cover compact mode, view-only controls, collapse and status.
 
-## Checks and blockers
+## Verification in progress
 
-- `git ls-remote origin refs/heads/main` matched local main at the start. No existing INK-5 branch or open PR was found.
-- Verified the font package against the registry SHA-512 integrity value. Rendered the three static mockups in headless Edge, visually reviewed both modes at 1120 and 360 px and verified the planner attachments. These are design previews only.
-- `git diff --check` passed. `git diff --cached --check` found a trailing space in the upstream OFL. Removed that space and the check passed.
-- Available physical memory reached 7.6 GB, below the 8 GB stop point. A later preflight measured 7.2 GB and stopped before TypeScript started. Both stops were logged on INK-5.
-- Once resources recovered, the isolated D: copy passed `node node_modules/typescript/bin/tsc --noEmit` and `node node_modules/vitest/vitest.mjs run src/core/MarkupApp.test.tsx src/core/selfcontained.test.ts --maxWorkers=1 --no-file-parallelism` (29 tests in 2 files). Preflight held the full suite due to CPU and memory pressure. No app build, runtime platform checks or installer yet.
-- The verification copy is at `D:\Temp\ink-5-951dc781\verify`. Refresh its sources from this branch before checks. The three mockup PNGs and their preview source are in its parent directory.
+The earlier layout passed TypeScript and 29 focused tests before the palette change. The earlier mockups on the task are design previews. No build or runtime result for d44a80f yet.
 
-## Resume
+ULTRA queue on Dec 30: PLN-109 finished. PLN-126 holds the turn, then PLN-127 and PLN-117. Commit and push before any check. Run one check at a time on D: only when at least 8 GB RAM is available, commit below 93%, at least 12 GB free on C: and all concurrent work within the shared 12 GB budget. No emulator, VM or Sandbox before the requested restart. Boot time on resume was Dec 29 at 07:14 local. At 10:12 local commit was 95.49%.
 
-1. Read the latest INK-5 notes and checklist, verify the branch and PR, and wait for the palette decision before doing color work. Check title, canvas surround, two-tone icons, controls, status and native surfaces in both themes.
-2. Check host resources and concurrent jobs before work. Keep output, temporary files, npm and Gradle caches and test browsers on D:. Use one build at a time. Stop builds and update INK-5 below 4 GB free on C: or 8 GB free physical RAM. No emulator, VM or Sandbox until after the requested PC restart.
-3. In a D: copy run `npx tsc --noEmit`, `npm test -- --maxWorkers=1 --no-file-parallelism`, `npm run build`, `npm run build:offline` and `npm run build:lib` sequentially. Check the actual web, Windows and Android UIs in both themes, including narrow widths, drawer pins, text and stickers, zoom, copy and Save PNG. Record evidence on the task and update this handoff before merge.
+The scratch folder on ULTRA is `D:\Temp\ink-5-2a4364a6`. It holds an isolated source copy under verify, a dependency junction to the earlier D: verification tree, the Android source dependencies, resource probes, preview artwork, a browser exercise script and a separate hidden Tauri test copy without tray or single-instance startup. The installed desktop app is running. Do not launch a normal second window.
+
+Next run TypeScript, Vitest (one worker), hosted, offline, library and native checks in sequence. Verify the actual images exported, local font, status, pins, stickers, text, copy, collapse and zoom in each available runtime. Attach light and dark screenshots and document untested paths. Leave the task on Review and the PR unmerged.
