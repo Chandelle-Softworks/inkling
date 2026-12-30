@@ -23,11 +23,16 @@ body { margin: 0; background: var(--bg); }
   align-self: stretch; background: none; font: inherit; border: 0; color: var(--ink); cursor: pointer;
 }
 .mka-win button, .mka-toggle, .ink-quick button { width: 46px; display: grid; place-items: center; }
-.mka-win button:hover, .mka-toggle:hover, .ink-tabs button:hover, .ink-quick button:hover { background: var(--accent-soft); }
+.mka-win button:hover, .mka-toggle:hover, .ink-quick button:hover { background: var(--surface); }
+.ink-tabs button:hover { background: var(--strip); }
+.mka button:focus-visible, .mka .ink-file:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mka .btn-primary:focus-visible { outline-color: var(--on-accent); outline-offset: -4px; }
 .mka-toggle[aria-expanded="false"] svg { transform: rotate(180deg); }
 .mka-ed, .mka-ed .srv-ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mka-ed .srv-stage { flex: 1; height: auto; min-height: 0; max-height: none; }
-.mka-ed .srv-cv:not([style]) { max-height: calc(100vh - 150px); }
+.mka-ed .srv-workspace .srv-cv { border-radius: 0; box-shadow: 0 3px 12px #09172c2a; }
+.mka-ed .mk-grow { color: var(--muted); opacity: 1; font-size: 16px; font-weight: 450; }
+.mka-ed .mk-grow:hover { color: var(--accent); }
 
 /* The unwrapped command row determines when to show tabs, including any host-supplied commands. */
 .ink-ribbon { position: relative; flex: none; z-index: 7; background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -53,11 +58,11 @@ body { margin: 0; background: var(--bg); }
 }
 .ink-actions .ink-file { cursor: pointer; }
 .ink-file input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-.ink-file:focus-within { box-shadow: var(--focus-ring); }
 .ink-actions .mk-lbl { font-size: inherit; }
 .ink-actions .srv-tool .mk-caret { top: 4px; right: 2px; }
 .ink-actions .mk-swatch { width: 20px; height: 20px; border: 1px solid var(--surface); }
 .ink-actions .mka-hub > .btn svg { width: 22px; height: 22px; }
+.ink-actions .mka-hub > .btn .ico { color: var(--accent); }
 .ink-tabs, .ink-quick, .ink-short { display: none; }
 .mka:not(:has(.mka-win)) .ink-ribbon[data-compact] .ink-quick {
   display: flex; position: absolute; bottom: calc(100% + 1px); right: 46px; height: max(40px, var(--btn-h));
@@ -81,6 +86,11 @@ body { margin: 0; background: var(--bg); }
   width: max-content; max-width: calc(100% - 30px); z-index: 6;
   background: var(--surface); border: 1px solid var(--line); padding: 5px; border-radius: 5px;
 }
+.ink-context .mk-initials {
+  font: inherit; padding-inline: 8px; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 4px;
+}
+.ink-context .mk-initials::placeholder { color: var(--muted); }
 
 /* Keep tool feedback and zoom available even when the ribbon is hidden. */
 .ink-status {
@@ -89,7 +99,7 @@ body { margin: 0; background: var(--bg); }
 }
 .ink-status .btn { border: 0; min-height: var(--btn-h); }
 .ink-status .btn-icon { width: var(--btn-h); }
-.ink-active { border-left: 3px solid var(--accent); padding: 2px 8px; background: var(--strip); font-weight: 650; }
+.ink-active { border-left: 3px solid var(--accent); padding: 2px 8px; background: var(--strip); font-weight: 650; white-space: nowrap; }
 .ink-count, .ink-size { border-left: 1px solid var(--line); padding-left: 10px; white-space: nowrap; }
 .ink-size { gap: 6px; }
 .ink-size svg { width: 17px; height: 17px; }
@@ -97,7 +107,9 @@ body { margin: 0; background: var(--bg); }
 .mka-msg { color: var(--muted); }
 @container (max-width: 680px) {
   .ink-status { gap: 4px; padding: 0 2px 0 6px; font-size: 11px; }
-  .ink-count, .ink-size svg, .ink-status:has(.mka-msg:not(:empty)) .ink-size { display: none; }
+  .ink-count, .ink-size svg, .ink-status:has(.mka-msg:not(:empty, [data-in-title])) .ink-size { display: none; }
+  .mka-msg[data-in-title] { clip-path: inset(50%); }
+  .mka-msg { overflow-x: auto; scrollbar-width: none; text-overflow: clip; }
   .ink-size { padding-left: 4px; }
   .ink-active { padding-inline: 5px; }
   .ink-status .btn { padding-inline: 4px; }
@@ -114,6 +126,7 @@ body { margin: 0; background: var(--bg); }
   .mka-top { padding-left: 7px; gap: 7px; }
   .mka-name { padding-left: 7px; }
   .ink-actions > .btn, .ink-actions > span > .btn { font-size: 11px; }
+  .ink-actions > .btn-primary { padding-inline: 6px; }
   .ink-group[aria-label="Markup"] .mk-lbl { font-size: 10px; }
   .ink-long { display: none; }
   .ink-short { display: inline; }

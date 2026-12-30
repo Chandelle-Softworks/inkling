@@ -132,6 +132,11 @@ describe("MarkupApp", () => {
     const f = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
     await act(async () => { await consumer!({ files: [{ getFile: async () => f }] }); });
     expect(await screen.findByText("Opened shot.png")).toBeTruthy();
+    expect(screen.getByText("shot.png").className).toBe("mka-name");
+    expect(screen.getByRole("status").dataset.inTitle).toBe("true");
+    await act(async () => { screen.getByTestId("mka-paste").click(); });
+    expect(screen.getByRole("status").dataset.inTitle).toBeUndefined();
+    expect(screen.getByRole("status").textContent).toContain("Ctrl+V");
     delete (window as unknown as { launchQueue?: unknown }).launchQueue;
   });
 

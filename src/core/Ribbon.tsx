@@ -37,6 +37,7 @@ export interface RibbonContent {
   image: ReactNode;
   output: ReactNode;
   message: string;
+  messageInTitle?: boolean;
   collapsed: boolean;
 }
 

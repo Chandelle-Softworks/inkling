@@ -5,13 +5,43 @@
   font-style: normal;
   font-display: swap;
 }
-/* Standalone app. Embedded editors inherit the host's colors. */
-:root { color-scheme: light dark; --accent: #0f6cbd; --accent-2: #2564cf; --accent-soft: #eff6fc; --accent-line: #bcd8f5; --on-accent: #fff;
-  --ink: #242424; --muted: #616161; --dim: #8a8886; --line: #d9d6d3; --panel: #fff; --panel2: #f4f4f4; --card: #fff; --bg: #f3f3f3; --btn-h: 36px; --btn-h-sm: 32px;
+/* Inkling's navy and mint. Embedded editors inherit the host's colors. */
+:root {
+  color-scheme: light dark;
+  --bg: #e2eee9;
+  --card: #fffcf4;
+  --tint: #d3eee4;
+  --line: #b9cec7;
+  --ink: #1a2340;
+  --muted: #4d6468;
+  --accent: #00705b;
+  --on-accent: #fff;
+  --accent-2: #005b4a;
+  --panel: var(--card);
+  --panel2: var(--tint);
+  --dim: var(--muted);
+  --accent-soft: var(--tint);
+  --accent-line: var(--accent);
+  --btn-h: 36px;
+  --btn-h-sm: 32px;
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
-  font: 13px/1.4 "DM Sans", system-ui, sans-serif; color: var(--ink); }
-@media (prefers-color-scheme: dark) { :root { --accent: #62adf2; --accent-2: #4d8fe0; --accent-soft: #1c3147; --accent-line: #2f5c88; --on-accent: #14141a;
-  --ink: #f1f1f3; --muted: #b3b3ba; --dim: #85858d; --line: #3b3b43; --panel: #2a2a31; --panel2: #33333a; --card: #2a2a31; --bg: #1b1b1f; } }
+  font: 13px/1.4 "DM Sans", system-ui, sans-serif;
+  color: var(--ink);
+  accent-color: var(--accent);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a2340;
+    --card: #243154;
+    --tint: #304369;
+    --line: #495b7f;
+    --ink: #fff4e0;
+    --muted: #b7c4db;
+    --accent: #3ee6b0;
+    --on-accent: #102836;
+    --accent-2: #74f2c8;
+  }
+}
 .sub2 { font-size: 12px; color: var(--muted); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: var(--btn-h); padding: 6px 14px; font: inherit; font-weight: 500;
   border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; transition: background .15s ease-out, border-color .15s ease-out; }

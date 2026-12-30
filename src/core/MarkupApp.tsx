@@ -201,6 +201,9 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureName
     {extraActions?.(getPng, setMsg, () => ({ img: doc.img, items: itemsAtPad(doc.now, doc.pad), pad: doc.pad }))}
   </>;
   const toggle = collapsed ? "Show ribbon" : "Hide ribbon";
+  // On a phone the status field and dimensions share a slot. Keep the dimensions
+  // when the title already identifies the picture that just opened.
+  const messageInTitle = msg === doc.name || msg === `Opened ${doc.name}`;
   return <div className="mka" data-testid="markup-app">
     <div className={`mka-top${windowControls ? " mka-frameless" : ""}`} {...dragRegion}>
       <span className="mka-brand" {...dragRegion}>{INKY}<h1>Inkling</h1></span>
@@ -211,7 +214,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureName
       {windowControls && <span className="mka-win" role="group" aria-label="Window">{windowControls}</span>}
     </div>
     <div className="mka-ed">
-      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} layout="dock" ribbon={{ image, output, message: msg, collapsed }} hint={false} onCrop={viewOnly ? undefined : cropTo} />
+      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} layout="dock" ribbon={{ image, output, message: msg, messageInTitle, collapsed }} hint={false} onCrop={viewOnly ? undefined : cropTo} />
     </div>
   </div>;
 }

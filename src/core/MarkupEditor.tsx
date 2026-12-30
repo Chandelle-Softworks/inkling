@@ -829,10 +829,10 @@ export function MarkupEditor({ img, items: storedItems, setItems: storeItems, on
         onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTx(null); } }} onBlur={commitText} />}
     </div>
     {ribbon && <footer className="ink-status">
-      <span className="ink-active">{viewOnly ? "View" : toolName}</span>
+      <span className="ink-active" title={viewOnly ? undefined : toolName}>{viewOnly ? "View" : toolName}</span>
       <span className="ink-count">{items.length} {items.length === 1 ? "mark" : "marks"}</span>
       {base && <span className="ink-size"><RibbonIcon name="image" />{canvasW} × {canvasH} px</span>}
-      <span className="mka-msg" role="status" title={ribbon.message}>{ribbon.message}</span>
+      <span className="mka-msg" role="status" title={ribbon.message} data-in-title={ribbon.messageInTitle || undefined}>{ribbon.message}</span>
       <div role="toolbar" aria-label="View">{viewJsx}{endJsx}</div>
     </footer>}
     {strip && strip.items.length > 1 && <div ref={film} className="mk-film" role="listbox" aria-label="Pictures" data-testid="mk-film">
