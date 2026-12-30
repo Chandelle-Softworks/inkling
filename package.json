@@ -9,7 +9,7 @@
     "build:offline": "vite build -c vite.offline.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
-    "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.lib.json && cp src/core/app.css src/base.css dist-lib/"
+    "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.lib.json"
   },
   "dependencies": {
     "@capacitor/core": "^6.2.0",

@@ -2,6 +2,7 @@
 // picture on the clipboard (or a blank white page), Ctrl+V on a blank page makes the pasted picture the page (later pastes land as layers,
 // the editor's own behavior), Open image replaces the page, Copy / Save PNG get the result out. State lives only in this tab.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { RibbonIcon } from "./Ribbon";
 import { MarkupEditor, NOPAD, box, flattenMarkup, itemsAtPad } from "./MarkupEditor";
 import { Btn, PickerInput, canvasBlob, copyPicture } from "../ui";
 import type { Item, Pad } from "./types";
@@ -9,7 +10,7 @@ import { contentBox } from "./geom";
 
 /** One undo step: the marks, and the picture they sit on (a crop changes the picture, so undo brings it back). */
 interface Frame { now: Item[]; img: string; pad: Pad; blank: boolean }
-interface Doc { img: string; blank: boolean; now: Item[]; past: Frame[]; fut: Frame[]; pad: Pad }
+interface Doc { name: string; img: string; blank: boolean; now: Item[]; past: Frame[]; fut: Frame[]; pad: Pad }
 const frame = (d: Doc): Frame => ({ now: d.now, img: d.img, pad: d.pad, blank: d.blank });
 /** Back to a step: its marks, and its picture when that differs (otherwise the pad stays as the editor fitted it). */
 const restore = (d: Doc, f: Frame): Doc => (f.img === d.img ? { ...d, now: f.now } : { ...d, now: f.now, img: f.img, pad: f.pad, blank: f.blank });
@@ -27,7 +28,7 @@ export function blankPage(w = 1600, h = 1000): string {
   const g = c.getContext("2d"); if (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); }
   return c.toDataURL("image/png");
 }
-const fresh = (img: string, blank: boolean): Doc => ({ img, blank, now: [], past: [], fut: [], pad: NOPAD });
+const fresh = (img: string, blank: boolean, name = blank ? "Blank page" : "Picture"): Doc => ({ name, img, blank, now: [], past: [], fut: [], pad: NOPAD });
 const readFile = (f: Blob) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(r.error); r.readAsDataURL(f); });
 /** A picture opened, pasted or dropped, with its plain (white / solid) edges cut off: the snip's page around the content goes. */
 const readPicture = async (f: Blob): Promise<string> => {
@@ -63,6 +64,7 @@ export interface MarkupAppProps {
   initialPicture?: () => Promise<Blob | null>;
   /** Status message shown when initialPicture's picture opened. */
   initialPictureNote?: string;
+  initialPictureName?: string;
   /** Host buttons next to Copy / Save: getPng = the flattened picture (with the border when on), say = the status message,
    *  getMarks = the picture and its marks as data, for a host that needs more than the flat PNG. */
   extraActions?: (getPng: () => Promise<Blob>, say: (msg: string) => void, getMarks: () => MarkupMarks) => ReactNode;
@@ -73,14 +75,15 @@ export interface MarkupAppProps {
   /** Attributes that make the header's empty space drag the window (e.g. Tauri's { "data-tauri-drag-region": "" }). */
   dragRegion?: Record<string, string>;
 }
-export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote = "Opened the picture", extraActions, readText, windowControls, dragRegion }: MarkupAppProps = {}) {
+export function MarkupApp({ viewOnly = false, initialPicture, initialPictureName, initialPictureNote = "Opened the picture", extraActions, readText, windowControls, dragRegion }: MarkupAppProps = {}) {
   const [doc, setDoc] = useState<Doc>(() => fresh(blankPage(), true));
+  const [collapsed, setCollapsed] = useState(false);
   const [msg, setMsg] = useState("");
   const [border, setBorderState] = useState(() => { try { return localStorage.getItem("markup.border") !== "0"; } catch { return true; } });
   const setBorder = (on: boolean) => { setBorderState(on); try { localStorage.setItem("markup.border", on ? "1" : "0"); } catch { /* storage off: this tab only */ } };
   const docRef = useRef(doc); docRef.current = doc;
   const untouched = (d: Doc) => d.blank && !d.now.length && !d.past.length;
-  const usePicture = useCallback(async (b: Blob, why: string) => { setDoc(fresh(await readPicture(b), false)); setMsg(why); }, []);
+  const usePicture = useCallback(async (b: Blob, why: string, name?: string) => { setDoc(fresh(await readPicture(b), false, name)); setMsg(why); }, []);
 
   // On launch: the clipboard's picture, ONE try once the window has focus, and only when clipboard reading is already allowed.
   // Never prompts on its own: Edge's permission prompt takes focus and gives it back, which fired `focus` again and asked
@@ -91,7 +94,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
     if (!firstRef.current) firstRef.current = (async () => {
       let b: Blob | null = null;
       try { b = initialPicture ? await initialPicture() : null; } catch { /* host picture failed: fall through to the clipboard */ }
-      if (b) await usePicture(b, initialPictureNote);
+      if (b) await usePicture(b, initialPictureNote, initialPictureName);
       return !!b;
     })();
     const tryClip = async () => {
@@ -111,7 +114,7 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
   // Windows "Open with" > Markup (the installed app's manifest file_handlers): Edge hands the file over through launchQueue; it becomes the page.
   useEffect(() => {
     const lq = (window as unknown as { launchQueue?: { setConsumer: (f: (p: { files?: { getFile: () => Promise<File> }[] }) => void) => void } }).launchQueue;
-    lq?.setConsumer(async p => { const h = p.files?.[0]; if (!h) return; const f = await h.getFile(); setDoc(fresh(await readPicture(f), false)); setMsg(`Opened ${f.name}`); });
+    lq?.setConsumer(async p => { const h = p.files?.[0]; if (!h) return; const f = await h.getFile(); setDoc(fresh(await readPicture(f), false, f.name)); setMsg(`Opened ${f.name}`); });
   }, []);
 
   // Ctrl+V on a blank page = that picture becomes the page. Capture phase, so the editor's own paste (adds a layer) doesn't also run.
@@ -178,31 +181,40 @@ export function MarkupApp({ viewOnly = false, initialPicture, initialPictureNote
     for (const it of items) { const t = it.types.find(x => x.startsWith("image/")); if (t) { startOver(await readPicture(await it.getType(t)), false, "Opened the picture on the clipboard"); return; } }
     setMsg("No picture on the clipboard");
   };
-  const startOver = (img: string, blank: boolean, why: string) => {
+  const startOver = (img: string, blank: boolean, why: string, name?: string) => {
     if (doc.now.length && !window.confirm("Start over? Your markup on this picture goes away.")) return;
-    setDoc(fresh(img, blank)); setMsg(why);
+    setDoc(fresh(img, blank, name)); setMsg(why);
   };
 
+  const image = <>
+    <Btn size="sm" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}><RibbonIcon name="New" />New</Btn>
+    <label className="btn ink-file" title="Open image"><RibbonIcon name="Open" />Open
+      <PickerInput type="file" accept="image/*" aria-label="Open image" onFiles={async ([f]) => { if (f) startOver(await readPicture(f), false, `Opened ${f.name}`, f.name); }} />
+    </label>
+    <Btn size="sm" data-testid="mka-paste" title="From clipboard" onClick={fromClipboard}><RibbonIcon name="Paste" />Paste</Btn>
+  </>;
+  const output = <>
+    <Btn size="sm" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}><RibbonIcon name="Border" />Border</Btn>
+    {readText && <Btn size="sm" data-testid="mka-copytext" disabled={reading} title="Copy the words in the picture as text" onClick={copyText}><RibbonIcon name="Copy text" />Copy text</Btn>}
+    <Btn size="sm" data-testid="mka-copy" onClick={copy}><RibbonIcon name="Copy" />Copy</Btn>
+    <Btn size="sm" variant="primary" data-testid="mka-save" onClick={save}><RibbonIcon name="Save PNG" />Save PNG</Btn>
+    {extraActions?.(getPng, setMsg, () => ({ img: doc.img, items: itemsAtPad(doc.now, doc.pad), pad: doc.pad }))}
+  </>;
+  const toggle = collapsed ? "Show ribbon" : "Hide ribbon";
+  // On a phone the status field and dimensions share a slot. Keep the dimensions
+  // when the title already identifies the picture that just opened.
+  const messageInTitle = msg === doc.name || msg === `Opened ${doc.name}`;
   return <div className="mka" data-testid="markup-app">
     <div className={`mka-top${windowControls ? " mka-frameless" : ""}`} {...dragRegion}>
       <span className="mka-brand" {...dragRegion}>{INKY}<h1>Inkling</h1></span>
-      <span className="mka-acts">
-        <Btn size="sm" variant="ghost" icon="plus" data-testid="mka-new" onClick={() => startOver(blankPage(), true, "Blank page")}>New</Btn>
-        <label className="btn btn-sm btn-ghost mka-open"><span className="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M4 7h6l2 2h8v9H4z" /></svg></span><PickerInput type="file" accept="image/*" onFiles={async fs => { if (fs[0]) startOver(await readPicture(fs[0]), false, `Opened ${fs[0].name}`); }} />Open image</label>
-        <Btn size="sm" variant="ghost" icon="paste" data-testid="mka-paste" onClick={fromClipboard}>From clipboard</Btn>
-        <Btn size="sm" variant="ghost" icon="border" pressed={border} data-testid="mka-border" title="Thin gray border on Copy and Save PNG" onClick={() => setBorder(!border)}>Border</Btn>
-      </span>
-      <span className="mka-msg" role="status" {...dragRegion}>{msg}</span>
-      <span className="mka-acts">
-        {extraActions?.(getPng, setMsg, () => ({ img: doc.img, items: itemsAtPad(doc.now, doc.pad), pad: doc.pad }))}
-        {readText && <Btn size="sm" icon="text" data-testid="mka-copytext" disabled={reading} title="Copy the words in the picture as text" onClick={copyText}>Copy text</Btn>}
-        <Btn size="sm" icon="copy" data-testid="mka-copy" onClick={copy}>Copy</Btn>
-        <Btn size="sm" variant="primary" icon="download" data-testid="mka-save" onClick={save}>Save PNG</Btn>
-      </span>
+      <span className="mka-name" {...dragRegion}>{doc.name}</span>
+      <button type="button" className="mka-toggle" aria-label={toggle} title={toggle} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+        <RibbonIcon name="hide" />
+      </button>
       {windowControls && <span className="mka-win" role="group" aria-label="Window">{windowControls}</span>}
     </div>
     <div className="mka-ed">
-      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} layout="dock" hint={false} onCrop={viewOnly ? undefined : cropTo} />
+      <MarkupEditor img={doc.img} items={doc.now} setItems={setItems} onUndo={onUndo} onRedo={onRedo} pad={doc.pad} setPad={p => setDoc(o => ({ ...o, pad: p }))} active textPx={16} popOut={false} textBg="#ffffff" fit={doc.blank ? "marks" : "picture"} viewOnly={viewOnly} layout="dock" ribbon={{ image, output, message: msg, messageInTitle, collapsed }} hint={false} onCrop={viewOnly ? undefined : cropTo} />
     </div>
   </div>;
 }
